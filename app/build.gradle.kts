@@ -37,6 +37,15 @@ android {
         }
 
 
+        // Content hash of the app source, passed by scripts/bin/android-release
+        // as -Papp.sourceHash. Baked into the APK so the release script can
+        // verify the built APK matches the source it was invoked against
+        // (see read_apk_source_hash). Defaults to "dev" for local builds.
+        buildConfigField(
+            "String",
+            "SOURCE_HASH",
+            "\"SRCHASH:" + providers.gradleProperty("app.sourceHash").getOrElse("dev") + "\""
+        )
     }
 
     buildTypes {
