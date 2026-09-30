@@ -55,14 +55,15 @@ object Telemetry {
         queue.add(type to payload.takeIf { it.isNotEmpty() }?.let { toJson(it) })
         synchronized(this) {
             pending = true
-            notifyAll()
+            // Kotlin's Any hides Object.wait/notify; cast to reach them
+            (this as Object).notifyAll()
         }
     }
 
     private fun loop() {
         while (true) {
             synchronized(this) {
-                while (!pending) try { wait() } catch (_: InterruptedException) {}
+                while (!pending) try { (this as Object).wait() } catch (_: InterruptedException) {}
                 pending = false
             }
             try { Thread.sleep(COALESCE_MS) } catch (_: InterruptedException) {}

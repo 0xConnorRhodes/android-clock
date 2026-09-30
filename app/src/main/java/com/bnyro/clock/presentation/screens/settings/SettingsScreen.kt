@@ -86,6 +86,15 @@ fun SettingsScreen(
             )
         )
     }
+    var showLeadDialog by remember { mutableStateOf(false) }
+    var preAlarmLeadMinutes by remember {
+        mutableIntStateOf(
+            Preferences.instance.getInt(
+                Preferences.preAlarmLeadMinutesKey,
+                AlarmHelper.DEFAULT_PRE_ALARM_LEAD_MINUTES
+            )
+        )
+    }
 
     val documentPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -261,15 +270,6 @@ fun SettingsScreen(
                 showAlarmTimeoutDialog = true
             }
 
-            var showLeadDialog by remember { mutableStateOf(false) }
-            var preAlarmLeadMinutes by remember {
-                mutableIntStateOf(
-                    Preferences.instance.getInt(
-                        Preferences.preAlarmLeadMinutesKey,
-                        AlarmHelper.DEFAULT_PRE_ALARM_LEAD_MINUTES
-                    )
-                )
-            }
             IconPreference(
                 title = stringResource(R.string.upcoming_alarm_lead),
                 summary = stringResource(R.string.upcoming_alarm_lead_summary, preAlarmLeadMinutes),

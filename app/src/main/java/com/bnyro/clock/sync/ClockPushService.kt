@@ -49,16 +49,16 @@ class ClockPushService : PushService() {
         }
         Telemetry.event("push_message")
         scope.launch {
-            val container = (context.applicationContext as App).container
+            val container = (applicationContext as App).container
             // apply what came in the payload; acks go out on the next sync
             val docs: JSONArray = json.optJSONArray("docs") ?: JSONArray()
             val list = (0 until docs.length()).mapNotNull { docs.optJSONObject(it) }
             if (list.isNotEmpty()) {
-                runCatching { SyncEngine.apply(context, list) }
+                runCatching { SyncEngine.apply(applicationContext, list) }
                     .onFailure { Log.w(TAG, "applying push docs failed", it) }
             }
             // never touch the cursor from a push: always pull to self-heal gaps
-            SyncWorker.request(context, expedited = true)
+            SyncWorker.request(applicationContext, expedited = true)
         }
     }
 
