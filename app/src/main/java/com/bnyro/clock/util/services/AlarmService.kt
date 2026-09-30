@@ -36,6 +36,15 @@ import com.bnyro.clock.util.AudioDeviceHelper
 import com.bnyro.clock.util.NotificationHelper
 import com.bnyro.clock.util.Preferences
 import com.bnyro.clock.util.TimeHelper
+import com.bnyro.clock.domain.model.OccurrenceEntity
+import com.bnyro.clock.domain.model.OccurrenceStates
+import com.bnyro.clock.sync.SyncClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.Timer
 import java.util.TimerTask
@@ -46,6 +55,10 @@ class AlarmService : Service() {
     private var vibrator: Vibrator? = null
     private var mediaPlayer: MediaPlayer? = null
     private var currentAlarm: Alarm? = null
+
+    // sync: stop ringing when another device (ntfy action / API) dismisses or snoozes this occurrence
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var occurrenceWatch: Job? = null
 
     val timer = Timer()
     private var volume: Float = 0.1f
@@ -93,6 +106,9 @@ class AlarmService : Service() {
     }
 
     override fun onDestroy() {
+        occurrenceWatch?.cancel()
+        serviceScope.cancel()
+        RingingOccurrence.finish(this)
         stop()
         timer.cancel()
         unregisterReceiver(alarmActionReceiver)
@@ -116,6 +132,9 @@ class AlarmService : Service() {
 
         play(alarm)
         currentAlarm = alarm
+        val occurrenceAt = intent?.getLongExtra(AlarmHelper.EXTRA_AT, 0L)?.takeIf { it > 0L }
+            ?: (System.currentTimeMillis() / 60_000L * 60_000L)
+        watchOccurrence(alarm, RingingOccurrence.start(this, alarm, occurrenceAt))
         val alarmActivityIntent = Intent(this, AlarmActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
             putExtra(AlarmHelper.EXTRA_ID, alarm.id)
@@ -168,10 +187,38 @@ class AlarmService : Service() {
                             .build()
                     )
                 }
+                RingingOccurrence.recordMissed(this@AlarmService)
                 stopSelf()
             }
         }, alarmTimeoutMinutes * 60 * 1000L)
         return START_STICKY
+    }
+
+    private fun watchOccurrence(alarm: Alarm, ringing: RingingOccurrence.Current) {
+        occurrenceWatch?.cancel()
+        if (alarm.uuid.isBlank()) return
+        val repository = (application as App).container.occurrenceRepository
+        occurrenceWatch = serviceScope.launch {
+            repository.stream(OccurrenceEntity.idOf(alarm.uuid, ringing.at)).collect { occurrence ->
+                if (occurrence == null || ringing.resolved) return@collect
+                if (occurrence.originDevice == SyncClock.deviceIdOrEmpty) return@collect
+                when (occurrence.status) {
+                    OccurrenceStates.DISMISSED -> {
+                        ringing.resolved = true
+                        AlarmHelper.enqueue(this@AlarmService, alarm, skipToday = true)
+                        stopSelf()
+                    }
+
+                    OccurrenceStates.SNOOZED -> {
+                        ringing.resolved = true
+                        val until = occurrence.snoozeUntil
+                            ?: (System.currentTimeMillis() + alarm.snoozeMinutes * 60_000L)
+                        AlarmHelper.snoozeUntil(this@AlarmService, alarm, until, ringing.at)
+                        stopSelf()
+                    }
+                }
+            }
+        }
     }
 
     private fun play(alarm: Alarm) {

@@ -22,6 +22,9 @@ object Preferences {
     const val colorThemeKey = "colorTheme"
     const val startTabKey = "startTab"
     const val volumeButtonActionKey = "volumeButtonAction"
+    const val preAlarmLeadMinutesKey = "preAlarmLeadMinutes"
+    const val presetsMigratedKey = "persistentTimersMigratedToRoom"
+    const val pushEndpointRegisteredKey = "syncPushEndpointRegistered"
 
 
     fun init(context: Context) {

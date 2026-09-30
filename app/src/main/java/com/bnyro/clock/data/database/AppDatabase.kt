@@ -13,13 +13,33 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.bnyro.clock.data.database.dao.AlarmsDao
 import com.bnyro.clock.data.database.dao.Converters
+import com.bnyro.clock.data.database.dao.OccurrencesDao
+import com.bnyro.clock.data.database.dao.PresetsDao
+import com.bnyro.clock.data.database.dao.StopwatchDao
+import com.bnyro.clock.data.database.dao.SyncDao
 import com.bnyro.clock.data.database.dao.TimeZonesDao
+import com.bnyro.clock.data.database.dao.TimersDao
 import com.bnyro.clock.domain.model.Alarm
+import com.bnyro.clock.domain.model.OccurrenceEntity
+import com.bnyro.clock.domain.model.PresetEntity
+import com.bnyro.clock.domain.model.StopwatchEntity
 import com.bnyro.clock.domain.model.TimeZone
+import com.bnyro.clock.domain.model.TimerEntity
+import com.bnyro.clock.sync.SyncAck
+import com.bnyro.clock.sync.SyncState
 
 @Database(
-    entities = [TimeZone::class, Alarm::class],
-    version = 12,
+    entities = [
+        TimeZone::class,
+        Alarm::class,
+        TimerEntity::class,
+        StopwatchEntity::class,
+        PresetEntity::class,
+        OccurrenceEntity::class,
+        SyncState::class,
+        SyncAck::class
+    ],
+    version = 13,
     autoMigrations = [
         AutoMigration(
             from = 2,
@@ -44,6 +64,11 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun timeZonesDao(): TimeZonesDao
     abstract fun alarmsDao(): AlarmsDao
+    abstract fun timersDao(): TimersDao
+    abstract fun stopwatchDao(): StopwatchDao
+    abstract fun presetsDao(): PresetsDao
+    abstract fun occurrencesDao(): OccurrencesDao
+    abstract fun syncDao(): SyncDao
 
     companion object {
         @Volatile
@@ -91,6 +116,41 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // SQLite expression for a random v4 UUID, evaluated per row
+        private const val SQL_UUID =
+            "lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' || " +
+                "substr(lower(hex(randomblob(2))), 2) || '-' || " +
+                "substr('89ab', 1 + (abs(random()) % 4), 1) || substr(lower(hex(randomblob(2))), 2) || '-' || " +
+                "lower(hex(randomblob(6)))"
+
+        /**
+         * Fork divergence: sync bookkeeping (uuid / updatedAt / deleted / dirty / originDevice) on
+         * alarms + world clocks, and new tables for state upstream kept in memory or prefs.
+         * Existing rows get fresh uuids and are marked dirty so the first sync uploads them.
+         */
+        private val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val now = "CAST(strftime('%s', 'now') AS INTEGER) * 1000"
+                for (table in listOf("alarms", "timeZones")) {
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `uuid` TEXT NOT NULL DEFAULT ''")
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `deleted` INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `dirty` INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE `$table` ADD COLUMN `originDevice` TEXT NOT NULL DEFAULT ''")
+                    db.execSQL("UPDATE `$table` SET `uuid` = $SQL_UUID, `updatedAt` = $now, `dirty` = 1")
+                    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_${table}_uuid` ON `$table` (`uuid`)")
+                }
+                db.execSQL("ALTER TABLE `timeZones` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0")
+
+                db.execSQL("CREATE TABLE IF NOT EXISTS `timers` (`uuid` TEXT NOT NULL, `localId` INTEGER NOT NULL, `label` TEXT, `durationMs` INTEGER NOT NULL, `state` TEXT NOT NULL, `endsAt` INTEGER, `remainingMs` INTEGER, `ringtone` TEXT, `vibrate` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `dirty` INTEGER NOT NULL, `originDevice` TEXT NOT NULL, PRIMARY KEY(`uuid`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `stopwatch` (`id` TEXT NOT NULL, `state` TEXT NOT NULL, `startedAt` INTEGER, `accumulatedMs` INTEGER NOT NULL, `laps` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `dirty` INTEGER NOT NULL, `originDevice` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `presets` (`uuid` TEXT NOT NULL, `seconds` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `dirty` INTEGER NOT NULL, `originDevice` TEXT NOT NULL, PRIMARY KEY(`uuid`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `occurrences` (`id` TEXT NOT NULL, `alarmId` TEXT NOT NULL, `at` INTEGER NOT NULL, `status` TEXT NOT NULL, `snoozeUntil` INTEGER, `updatedAt` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `dirty` INTEGER NOT NULL, `originDevice` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `sync_state` (`id` INTEGER NOT NULL, `deviceId` TEXT NOT NULL, `cursor` TEXT, `offsetMs` INTEGER NOT NULL, `lastSyncedAt` INTEGER, `lastAttemptAt` INTEGER, `lastError` TEXT, `pushEndpoint` TEXT, PRIMARY KEY(`id`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `sync_acks` (`type` TEXT NOT NULL, `id` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`type`, `id`))")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val targetContext = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -116,7 +176,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_1_2,
                         MIGRATION_3_4,
                         MIGRATION_7_8,
-                        MIGRATION_11_12
+                        MIGRATION_11_12,
+                        MIGRATION_12_13
                     )
                     .build()
                 INSTANCE = instance

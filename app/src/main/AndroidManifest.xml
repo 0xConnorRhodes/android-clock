@@ -91,6 +91,21 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- UnifiedPush wake (fork divergence): the ntfy distributor delivers server-side
+             clock changes while the app is backgrounded/dozing. -->
+        <service
+                android:name=".sync.ClockPushService"
+                android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- FGS-start hop when a background start is refused (see ServiceKicker). -->
+        <receiver
+                android:name=".util.services.KickReceiver"
+                android:exported="false" />
+
         <receiver
                 android:name=".util.receivers.PreAlarmReceiver"
                 android:directBootAware="true"

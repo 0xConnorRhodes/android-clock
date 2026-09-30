@@ -17,6 +17,8 @@ import com.bnyro.clock.domain.model.RepeatUnit
 import com.bnyro.clock.ui.MainActivity
 import com.bnyro.clock.util.receivers.AlarmReceiver
 import com.bnyro.clock.util.receivers.PreAlarmReceiver
+import com.bnyro.clock.util.services.RingingOccurrence
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -34,10 +36,17 @@ import kotlin.time.Duration.Companion.milliseconds
 //schweiny ass file
 object AlarmHelper {
     const val EXTRA_ID = "alarm_id"
+    /** Nominal (pre-snooze) ring instant of the occurrence a scheduled ring belongs to. */
+    const val EXTRA_AT = "alarm_at"
     private const val DAYS_PER_WEEK = 7
     private const val MONTHS_PER_YEAR = 12
     const val PRE_ALARM_ID_OFFSET = 4000
-    const val PRE_ALARM_DELAY = 10800000L  //CHANGE this to change delay maybe in settings later BUDDY
+    /** Default lead time of the "upcoming alarm" notification (like the stock clock app). */
+    const val DEFAULT_PRE_ALARM_LEAD_MINUTES = 120
+
+    /** How long before an alarm the upcoming-alarm notification fires (Settings › Alarm). */
+    fun preAlarmLeadMinutes(): Int =
+        Preferences.instance.getInt(Preferences.preAlarmLeadMinutesKey, DEFAULT_PRE_ALARM_LEAD_MINUTES)
 
     fun showAlarmScheduledToast(context: Context, alarm: Alarm) {
         val alarmTime = getAlarmTime(alarm) ?: return
@@ -69,12 +78,13 @@ object AlarmHelper {
             return
         }
 
-        schedule(context, alarm, getAlarmTime(alarm, skipToday) ?: return)
+        val triggerTime = getAlarmTime(alarm, skipToday) ?: return
+        schedule(context, alarm, triggerTime, triggerTime)
     }
 
     @RequiresApi(Build.VERSION_CODES.M)
     @SuppressLint("ScheduleExactAlarm")
-    private fun schedule(context: Context, alarm: Alarm, triggerTime: Long) {
+    private fun schedule(context: Context, alarm: Alarm, triggerTime: Long, occurrenceAt: Long) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         val alarmInfo = AlarmManager.AlarmClockInfo(
@@ -83,10 +93,10 @@ object AlarmHelper {
         )
 
         Log.d("AlarmHelper", "Scheduling alarm time: ${Date(triggerTime)}")
-        alarmManager.setAlarmClock(alarmInfo, getPendingIntent(context, alarm))
+        alarmManager.setAlarmClock(alarmInfo, getPendingIntent(context, alarm, occurrenceAt))
 
-        val preAlarmTime = triggerTime - PRE_ALARM_DELAY
-        if (preAlarmTime > System.currentTimeMillis()) {
+        val preAlarmTime = triggerTime - preAlarmLeadMinutes() * 60_000L
+        if (triggerTime == occurrenceAt && preAlarmTime > System.currentTimeMillis()) {
             alarmManager.setExactAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 preAlarmTime,
@@ -127,9 +137,11 @@ object AlarmHelper {
         alarmManager.cancel(prePi)
     }
 
-    private fun getPendingIntent(context: Context, alarm: Alarm): PendingIntent {
+    private fun getPendingIntent(context: Context, alarm: Alarm, occurrenceAt: Long? = null): PendingIntent {
         val intent = Intent(context.applicationContext,
             AlarmReceiver::class.java).putExtra(EXTRA_ID, alarm.id)
+        // extras don't take part in PendingIntent matching, so cancel() still finds this one
+        occurrenceAt?.let { intent.putExtra(EXTRA_AT, it) }
         return PendingIntent.getBroadcast(context.applicationContext, alarm.id.toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -152,11 +164,17 @@ object AlarmHelper {
      * Calculate the epoch time for scheduling an alarm
      */
 
-    fun getAlarmTime(alarm: Alarm, skipToday: Boolean = false): Long? {
+    fun getAlarmTime(
+        alarm: Alarm,
+        skipToday: Boolean = false,
+        now: LocalDateTime = LocalDateTime.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+        firstDayOfWeek: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+    ): Long? {
         val (hours, minutes, _, _) = TimeHelper.millisToTime(alarm.time)
-        return getNextOccurrence(alarm, skipToday)
+        return getNextOccurrence(alarm, skipToday, now, zone, firstDayOfWeek)
             ?.atTime(hours, minutes)
-            ?.atZone(ZoneId.systemDefault())
+            ?.atZone(zone)
             ?.toInstant()
             ?.toEpochMilli()
     }
@@ -165,9 +183,14 @@ object AlarmHelper {
      * @return the day the alarm rings next, skipping the occurrence the user dismissed upfront,
      * or null when its repetition never lets it ring.
      */
-    fun getNextOccurrence(alarm: Alarm, skipToday: Boolean = false): LocalDate? {
+    fun getNextOccurrence(
+        alarm: Alarm,
+        skipToday: Boolean = false,
+        now: LocalDateTime = LocalDateTime.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+        firstDayOfWeek: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+    ): LocalDate? {
         val (hours, minutes, _, _) = TimeHelper.millisToTime(alarm.time)
-        val now = LocalDateTime.now()
         val hasEventPassed = now.toLocalTime()
             .truncatedTo(ChronoUnit.MINUTES) >= LocalTime.of(hours, minutes)
         val earliestDate = if (skipToday || hasEventPassed) {
@@ -176,23 +199,31 @@ object AlarmHelper {
             now.toLocalDate()
         }
 
-        val occurrence =
-            occurrenceOnOrAfter(alarm, maxOf(earliestDate, LocalDate.ofEpochDay(alarm.startDate)))
-                ?: return null
+        val occurrence = occurrenceOnOrAfter(
+            alarm,
+            maxOf(earliestDate, LocalDate.ofEpochDay(alarm.startDate)),
+            firstDayOfWeek
+        ) ?: return null
         val dismissedOccurrence = alarm.dismissedAt?.let {
-            Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate()
+            Instant.ofEpochMilli(it).atZone(zone).toLocalDate()
         }
         if (skipToday || occurrence != dismissedOccurrence) return occurrence
 
-        return occurrenceOnOrAfter(alarm, occurrence.plusDays(1))
+        return occurrenceOnOrAfter(alarm, occurrence.plusDays(1), firstDayOfWeek)
     }
 
     /**
      * @return the day the repetition that rings next begins on. Arming an alarm anchors it here
      * rather than at the occurrence itself, which would shift every later repetition.
      */
-    fun getNextRepetitionStart(alarm: Alarm): LocalDate? =
-        getNextOccurrence(alarm)?.let { runStartsOnOrBefore(alarm, it).first() }
+    fun getNextRepetitionStart(
+        alarm: Alarm,
+        now: LocalDateTime = LocalDateTime.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+        firstDayOfWeek: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+    ): LocalDate? =
+        getNextOccurrence(alarm, false, now, zone, firstDayOfWeek)
+            ?.let { runStartsOnOrBefore(alarm, it, firstDayOfWeek).first() }
 
     /**
      * @return the last day the repetition the alarm begins with rings on, or null when its
@@ -222,11 +253,16 @@ object AlarmHelper {
      * @return whether the alarm has rung all the occurrences its repetition allows for. An alarm
      * whose repetition never lets it ring has not ended, it simply stays silent.
      */
-    fun hasRecurrenceEnded(alarm: Alarm): Boolean {
-        val nextOccurrence = getNextOccurrence(alarm) ?: return false
+    fun hasRecurrenceEnded(
+        alarm: Alarm,
+        now: LocalDateTime = LocalDateTime.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+        firstDayOfWeek: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+    ): Boolean {
+        val nextOccurrence = getNextOccurrence(alarm, false, now, zone, firstDayOfWeek) ?: return false
         alarm.endDate?.let { if (nextOccurrence > LocalDate.ofEpochDay(it)) return true }
         alarm.endOccurrences?.let { count ->
-            val last = lastOccurrence(alarm, count) ?: return false
+            val last = lastOccurrence(alarm, count, firstDayOfWeek) ?: return false
             return nextOccurrence > last
         }
         return false
@@ -238,8 +274,12 @@ object AlarmHelper {
      * alarm repeats for, and the alarm rings on each day of that run a weekly repetition also
      * selects.
      */
-    internal fun occurrenceOnOrAfter(alarm: Alarm, from: LocalDate): LocalDate? {
-        val runStarts = runStartsOnOrBefore(alarm, from)
+    internal fun occurrenceOnOrAfter(
+        alarm: Alarm,
+        from: LocalDate,
+        firstDayOfWeek: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+    ): LocalDate? {
+        val runStarts = runStartsOnOrBefore(alarm, from, firstDayOfWeek)
         if (!ringsWithinRun(alarm, runStarts.first())) return null
 
         return runStarts.firstNotNullOf { runStart ->
@@ -254,7 +294,11 @@ object AlarmHelper {
      * @return the day each repetition of the alarm starts its run on, beginning with the last one
      * that starts on or before [from].
      */
-    private fun runStartsOnOrBefore(alarm: Alarm, from: LocalDate): Sequence<LocalDate> {
+    private fun runStartsOnOrBefore(
+        alarm: Alarm,
+        from: LocalDate,
+        firstDayOfWeek: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+    ): Sequence<LocalDate> {
         val startDate = LocalDate.ofEpochDay(alarm.startDate)
         val interval = alarm.repeatInterval.toLong()
 
@@ -265,7 +309,6 @@ object AlarmHelper {
             }
 
             RepeatUnit.WEEK -> {
-                val firstDayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
                 val startWeek = startDate.with(TemporalAdjusters.previousOrSame(firstDayOfWeek))
                 val elapsed = ChronoUnit.WEEKS.between(
                     startWeek,
@@ -330,10 +373,15 @@ object AlarmHelper {
      * @return the day of the [count]th occurrence, counted from the start date of the alarm, or
      * null when the alarm never rings.
      */
-    private fun lastOccurrence(alarm: Alarm, count: Int): LocalDate? {
-        var occurrence = occurrenceOnOrAfter(alarm, LocalDate.ofEpochDay(alarm.startDate))
+    private fun lastOccurrence(
+        alarm: Alarm,
+        count: Int,
+        firstDayOfWeek: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
+    ): LocalDate? {
+        var occurrence =
+            occurrenceOnOrAfter(alarm, LocalDate.ofEpochDay(alarm.startDate), firstDayOfWeek)
         repeat(count - 1) {
-            occurrence = occurrence?.let { occurrenceOnOrAfter(alarm, it.plusDays(1)) }
+            occurrence = occurrence?.let { occurrenceOnOrAfter(alarm, it.plusDays(1), firstDayOfWeek) }
         }
         return occurrence
     }
@@ -344,7 +392,17 @@ object AlarmHelper {
         calendar.add(Calendar.MINUTE, snoozeMinutes)
         calendar.set(Calendar.SECOND, 0)
         calendar.set(Calendar.MILLISECOND, 0)
-        schedule(context, oldAlarm, calendar.timeInMillis)
+        val snoozeUntil = calendar.timeInMillis
+        // keep the ring attached to the occurrence that is ringing now (sync: occurrence docs)
+        val occurrenceAt = RingingOccurrence.recordSnooze(context, oldAlarm, snoozeUntil)
+        schedule(context, oldAlarm, snoozeUntil, occurrenceAt ?: snoozeUntil)
+    }
+
+    /** Re-ring [alarm] at [snoozeUntil] for the occurrence at [occurrenceAt] (remote snooze). */
+    @RequiresApi(Build.VERSION_CODES.M)
+    fun snoozeUntil(context: Context, alarm: Alarm, snoozeUntil: Long, occurrenceAt: Long) {
+        if (!Permission.AlarmPermission.hasPermission(context)) return
+        schedule(context, alarm, snoozeUntil, occurrenceAt)
     }
     /**
      * @return the days of the week mapped to an index 0-Sunday, 1-Monday, ..., 6-Saturday.

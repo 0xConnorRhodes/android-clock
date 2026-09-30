@@ -57,14 +57,14 @@ fun AlarmItem(
     var canDismiss by remember(alarm.id, isAlarmEnabled, alarm.dismissedAt, alarmTime) {
         val timeUntilAlarm = alarmTime?.minus(System.currentTimeMillis())
         mutableStateOf(
-            isAlarmEnabled && timeUntilAlarm in 1..AlarmHelper.PRE_ALARM_DELAY
+            isAlarmEnabled && timeUntilAlarm in 1..AlarmHelper.preAlarmLeadMinutes() * 60_000L
         )
     }
 
     LaunchedEffect(alarm.id, isAlarmEnabled, alarm.dismissedAt, alarmTime) {
         if (isAlarmEnabled && alarmTime != null) {
             val timeUntilDismissWindow =
-                alarmTime - AlarmHelper.PRE_ALARM_DELAY - System.currentTimeMillis()
+                alarmTime - AlarmHelper.preAlarmLeadMinutes() * 60_000L - System.currentTimeMillis()
             if (timeUntilDismissWindow > 0) delay(timeUntilDismissWindow)
             canDismiss = alarmTime > System.currentTimeMillis()
             val timeUntilAlarm = alarmTime - System.currentTimeMillis()

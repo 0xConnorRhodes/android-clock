@@ -3,6 +3,7 @@ package com.bnyro.clock.domain.model
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Ignore
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.time.LocalDate
 
@@ -19,7 +20,7 @@ import java.time.LocalDate
  * @property advanced Whether the alarm was written in the editor that can describe a whole
  * repetition, and so is edited there again.
  */
-@Entity(tableName = "alarms")
+@Entity(tableName = "alarms", indices = [Index(value = ["uuid"], unique = true)])
 data class Alarm(
     @PrimaryKey(autoGenerate = true) var id: Long = 0,
     var time: Long,
@@ -44,6 +45,13 @@ data class Alarm(
     @ColumnInfo(defaultValue = "NULL") var endDate: Long? = null,
     @ColumnInfo(defaultValue = "NULL") var endOccurrences: Int? = null,
     @ColumnInfo(defaultValue = "0") var advanced: Boolean = false,
+    // sync bookkeeping (fork divergence, see sync/): stable id shared with the server,
+    // server-time LWW stamp, tombstone flag, and whether the row still has to be pushed
+    var uuid: String = "",
+    var updatedAt: Long = 0,
+    var deleted: Boolean = false,
+    var dirty: Boolean = false,
+    var originDevice: String = "",
 ) {
     @Ignore
     val isWeekends: Boolean = days == listOf(0, 6)

@@ -152,7 +152,7 @@ private fun StopwatchController(
                 FloatingActionButton(
                     containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                     onClick = {
-                        stopwatchModel.onLapClicked()
+                        stopwatchModel.onLapClicked(context)
                         scope.launch {
                             timeStampsState.scrollToItem(
                                 stopwatchModel.rememberedTimeStamps.size - 1

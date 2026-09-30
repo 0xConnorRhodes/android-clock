@@ -47,6 +47,35 @@ class CreateUpdateDeleteAlarmUseCase(
         AlarmHelper.enqueue(context, alarm)
     }
 
+    /**
+     * Fork divergence (sync): store an alarm doc from the server that won last-writer-wins and
+     * (re)schedule it like a local edit. Unlike [updateAlarm] it keeps `dismissedAt` and
+     * `startDate` as sent (that is how "dismiss upcoming" travels between devices) and only writes
+     * back (as a local change) when the recurrence has ended, so re-applying never echoes.
+     */
+    @RequiresApi(Build.VERSION_CODES.M)
+    suspend fun applyRemoteAlarm(remote: Alarm): Alarm {
+        val previous = alarmRepository.findByUuid(remote.uuid)
+        val stored = alarmRepository.saveRemote(remote)
+        AlarmHelper.cancel(context, stored)
+
+        val upcomingChanged = previous == null || stored.deleted || !stored.enabled ||
+            previous.time != stored.time || previous.dismissedAt != stored.dismissedAt
+        if (upcomingChanged) {
+            val notificationManager =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            notificationManager.cancel(stored.id.toInt() + AlarmHelper.PRE_ALARM_ID_OFFSET)
+        }
+        if (stored.deleted) return stored
+
+        if (stored.enabled && AlarmHelper.hasRecurrenceEnded(stored)) {
+            stored.enabled = false
+            alarmRepository.updateAlarm(stored)
+        }
+        AlarmHelper.enqueue(context, stored)
+        return stored
+    }
+
     suspend fun deleteAlarm(alarm: Alarm) {
 
         alarmRepository.deleteAlarm(alarm)

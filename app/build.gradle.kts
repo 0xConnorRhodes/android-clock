@@ -41,6 +41,7 @@ android {
         // as -Papp.sourceHash. Baked into the APK so the release script can
         // verify the built APK matches the source it was invoked against
         // (see read_apk_source_hash). Defaults to "dev" for local builds.
+
         buildConfigField(
             "String",
             "SOURCE_HASH",
@@ -127,4 +128,8 @@ dependencies {
     implementation(libs.room.ktx)
 
     implementation(libs.kotlinx.serialization.json)
+
+    // Sync with api.example.invalid/clock (see sync/ package)
+    implementation(libs.work.runtime.ktx)
+    implementation(libs.unifiedpush.connector)
 }

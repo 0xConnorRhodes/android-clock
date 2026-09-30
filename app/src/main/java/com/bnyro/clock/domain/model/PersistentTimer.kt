@@ -3,7 +3,9 @@ package com.bnyro.clock.domain.model
 import com.bnyro.clock.util.Preferences
 
 data class PersistentTimer(
-    val seconds: Int
+    val seconds: Int,
+    /** uuid of the synced preset row (fork divergence: presets moved from prefs to Room). */
+    val uuid: String = ""
 ) {
     // Write a getter for formattedTime that returns a String in the format of "HH:MM:SS"
     val formattedTime: String
@@ -25,22 +27,17 @@ data class PersistentTimer(
             60 * 15,
             60 * 30,
             60 * 60
-        ).map { PersistentTimer(it) }
+        )
 
-        fun setTimers(timers: List<PersistentTimer>) {
-            val delimitedString = timers.map { it.seconds }.joinToString(",")
-            Preferences.edit {
-                putString(Preferences.persistentTimerKey, delimitedString)
-            }
-        }
-
-        fun getTimers(): List<PersistentTimer> {
+        /**
+         * The presets upstream kept as a CSV in SharedPreferences (or its examples when never
+         * edited), seconds only. Read once to seed the `presets` table.
+         */
+        fun legacyTimerSeconds(): List<Int> {
             val delimitedString =
                 Preferences.instance.getString(Preferences.persistentTimerKey, null)
             return delimitedString?.split(",")?.mapNotNull {
                 it.toIntOrNull()
-            }?.map {
-                PersistentTimer(it)
             } ?: exampleTimers
         }
     }

@@ -1,5 +1,6 @@
 package com.bnyro.clock.presentation.screens.settings
 
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -15,6 +16,8 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -38,6 +42,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.bnyro.clock.App
 import com.bnyro.clock.BuildConfig
 import com.bnyro.clock.R
 import com.bnyro.clock.domain.model.PickerStyle
@@ -53,6 +58,9 @@ import com.bnyro.clock.presentation.screens.settings.components.SettingsCategory
 import com.bnyro.clock.presentation.screens.settings.components.SwitchPref
 import com.bnyro.clock.presentation.screens.settings.model.SettingsModel
 import com.bnyro.clock.presentation.screens.timer.model.TimerModel
+import com.bnyro.clock.sync.SyncState
+import com.bnyro.clock.sync.SyncWorker
+import com.bnyro.clock.util.AlarmHelper
 import com.bnyro.clock.util.Preferences
 import com.bnyro.clock.util.services.AlarmService
 
@@ -253,6 +261,23 @@ fun SettingsScreen(
                 showAlarmTimeoutDialog = true
             }
 
+            var showLeadDialog by remember { mutableStateOf(false) }
+            var preAlarmLeadMinutes by remember {
+                mutableIntStateOf(
+                    Preferences.instance.getInt(
+                        Preferences.preAlarmLeadMinutesKey,
+                        AlarmHelper.DEFAULT_PRE_ALARM_LEAD_MINUTES
+                    )
+                )
+            }
+            IconPreference(
+                title = stringResource(R.string.upcoming_alarm_lead),
+                summary = stringResource(R.string.upcoming_alarm_lead_summary, preAlarmLeadMinutes),
+                imageVector = Icons.Rounded.Alarm
+            ) {
+                showLeadDialog = true
+            }
+
             HorizontalDivider(
                 modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant
@@ -345,6 +370,31 @@ fun SettingsScreen(
                 modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant
             )
+
+            // fork divergence: sync with api.example.invalid/clock
+            SettingsCategory(stringResource(R.string.sync))
+            val syncState by produceState<SyncState?>(initialValue = null, producer = {
+                (context.applicationContext as App).container.syncDao.stateStream().collect { value = it }
+            })
+            val lastSynced = syncState?.lastSyncedAt?.let {
+                stringResource(
+                    R.string.sync_last_synced,
+                    DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+                )
+            } ?: stringResource(R.string.sync_never)
+            IconPreference(
+                title = stringResource(R.string.sync_status),
+                summary = syncState?.lastError?.let { stringResource(R.string.sync_last_error, it) } ?: lastSynced,
+                imageVector = Icons.Rounded.Sync
+            ) {
+                SyncWorker.request(context, expedited = true)
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            )
+
             SettingsCategory(stringResource(R.string.about))
             IconPreference(
                 title = stringResource(R.string.source_code),
@@ -384,6 +434,22 @@ fun SettingsScreen(
                 alarmTimeoutMinutes = it
                 Preferences.edit { putInt(Preferences.alarmTimeoutMinutesKey, it) }
                 showAlarmTimeoutDialog = false
+            }
+        )
+    }
+    if (showLeadDialog) {
+        ScrollPickerDialog(
+            onDismissRequest = { showLeadDialog = false },
+            title = stringResource(R.string.select_upcoming_alarm_lead),
+            unit = stringResource(R.string.minutes),
+            value = preAlarmLeadMinutes,
+            maxValue = 360,
+            offset = 5,
+            label = { it.toString() },
+            onValueSet = {
+                preAlarmLeadMinutes = it
+                Preferences.edit { putInt(Preferences.preAlarmLeadMinutesKey, it) }
+                showLeadDialog = false
             }
         )
     }

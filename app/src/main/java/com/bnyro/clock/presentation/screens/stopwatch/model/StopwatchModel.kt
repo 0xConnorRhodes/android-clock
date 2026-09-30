@@ -34,7 +34,7 @@ class StopwatchModel : ViewModel() {
         context.sendBroadcast(startIntent)
     }
 
-    fun onLapClicked() {
+    fun onLapClicked(context: Context) {
         val overallTime = TimeHelper.millisToTime(currentPosition.toLong())
         if (rememberedTimeStamps.isNotEmpty()) {
             val lastLap = rememberedTimeStamps.last()
@@ -42,7 +42,23 @@ class StopwatchModel : ViewModel() {
         } else {
             rememberedTimeStamps.add(Pair(overallTime, overallTime))
         }
+        // laps live in the (synced) stopwatch row; the service echoes them back via setLaps
+        val lapIntent = Intent(StopwatchService.STOPWATCH_INTENT_ACTION).putExtra(
+            StopwatchService.ACTION_EXTRA_KEY,
+            StopwatchService.ACTION_LAP
+        )
+        context.sendBroadcast(lapIntent)
+    }
 
+    /** Rebuild the lap list from the service's lap totals (local or synced from elsewhere). */
+    fun setLaps(laps: List<Long>) {
+        val stamps = laps.mapIndexed { index, total ->
+            val overall = TimeHelper.millisToTime(total)
+            val previous = laps.getOrNull(index - 1)?.let { TimeHelper.millisToTime(it) }
+            Pair(overall, if (previous == null) overall else overall - previous)
+        }
+        rememberedTimeStamps.clear()
+        rememberedTimeStamps.addAll(stamps)
     }
 
     fun pauseResumeStopwatch(context: Context) {

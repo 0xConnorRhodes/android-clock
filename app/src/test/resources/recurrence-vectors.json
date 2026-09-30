@@ -1,0 +1,1529 @@
+{
+  "cases": [
+    {
+      "name": "every day 07:00, now before time -> today",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20723,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-09-30T06:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-09-30",
+        "alarmTime": 1790776800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-09-27"
+      }
+    },
+    {
+      "name": "every day, now exactly 07:00 counts as passed -> tomorrow",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20723,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-09-30T07:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-10-01",
+        "alarmTime": 1790863200000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-09-27"
+      }
+    },
+    {
+      "name": "every day, 06:59:59 truncates to 06:59 -> today",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20723,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-09-30T06:59:59",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-09-30",
+        "alarmTime": 1790776800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-09-27"
+      }
+    },
+    {
+      "name": "every day, skipToday before time -> tomorrow",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20723,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-09-30T06:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": true,
+      "expect": {
+        "nextOccurrence": "2026-10-01",
+        "alarmTime": 1790863200000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-09-27"
+      }
+    },
+    {
+      "name": "weekdays, now Saturday evening -> Monday (fdow Sun)",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "startDate": 20723,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-10-03T20:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-10-05",
+        "alarmTime": 1791208800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-10-04"
+      }
+    },
+    {
+      "name": "weekdays, now Saturday evening -> Monday (fdow Mon)",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "startDate": 20723,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-10-03T20:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 1,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-10-05",
+        "alarmTime": 1791208800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-10-05"
+      }
+    },
+    {
+      "name": "weekdays, Friday skipToday -> Monday; ended/repStart ignore skip",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "startDate": 20723,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-10-02T06:00",
+      "zone": "UTC",
+      "firstDayOfWeek": 7,
+      "skipToday": true,
+      "expect": {
+        "nextOccurrence": "2026-10-05",
+        "alarmTime": 1791183600000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-09-27"
+      }
+    },
+    {
+      "name": "weekends, now Monday -> Saturday",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          6
+        ],
+        "startDate": 20723,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-10-05T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-10-10",
+        "alarmTime": 1791640800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-10-04"
+      }
+    },
+    {
+      "name": "future startDate -> first day on start",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20736,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-09-30T06:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-10-10",
+        "alarmTime": 1791640800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-10-04"
+      }
+    },
+    {
+      "name": "Europe/Berlin zone",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20723,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-09-30T06:59",
+      "zone": "Europe/Berlin",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-09-30",
+        "alarmTime": 1790744400000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-09-27"
+      }
+    },
+    {
+      "name": "one-shot armed for tomorrow",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20727,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": 1,
+        "dismissedAt": null
+      },
+      "now": "2026-09-30T22:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-10-01",
+        "alarmTime": 1790863200000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-09-27"
+      }
+    },
+    {
+      "name": "one-shot after it rang -> ended",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20727,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": 1,
+        "dismissedAt": null
+      },
+      "now": "2026-10-01T07:05",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-10-02",
+        "alarmTime": 1790949600000,
+        "hasRecurrenceEnded": true,
+        "nextRepetitionStart": "2026-09-27"
+      }
+    },
+    {
+      "name": "dismissed today's occurrence -> tomorrow",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20723,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": 1790776800000
+      },
+      "now": "2026-09-30T06:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-10-01",
+        "alarmTime": 1790863200000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-09-27"
+      }
+    },
+    {
+      "name": "skipToday ignores dismissedAt of the skipped-to day",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20723,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": 1790863200000
+      },
+      "now": "2026-09-30T06:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": true,
+      "expect": {
+        "nextOccurrence": "2026-10-01",
+        "alarmTime": 1790863200000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-09-27"
+      }
+    },
+    {
+      "name": "stale dismissedAt (yesterday) has no effect",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20723,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": 1790690400000
+      },
+      "now": "2026-09-30T06:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-09-30",
+        "alarmTime": 1790776800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-09-27"
+      }
+    },
+    {
+      "name": "dismissed next weekday occurrence (Friday) -> Monday",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "startDate": 20723,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": 1790949600000
+      },
+      "now": "2026-10-01T09:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-10-05",
+        "alarmTime": 1791208800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-10-04"
+      }
+    },
+    {
+      "name": "biweekly Mon/Wed: first Monday",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          1,
+          3
+        ],
+        "startDate": 47121,
+        "repeatInterval": 2,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-01-04T12:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2099-01-05",
+        "alarmTime": 4071308400000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2099-01-04"
+      }
+    },
+    {
+      "name": "biweekly Mon/Wed: after Wed jumps two weeks",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          1,
+          3
+        ],
+        "startDate": 47121,
+        "repeatInterval": 2,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-01-07T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2099-01-19",
+        "alarmTime": 4072518000000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2099-01-18"
+      }
+    },
+    {
+      "name": "biweekly Mon/Wed: off week -> next on-week Monday",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          1,
+          3
+        ],
+        "startDate": 47121,
+        "repeatInterval": 2,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-01-12T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2099-01-19",
+        "alarmTime": 4072518000000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2099-01-18"
+      }
+    },
+    {
+      "name": "biweekly Sunday-only, fdow Sun: Sunday falls in off week start",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0
+        ],
+        "startDate": 47121,
+        "repeatInterval": 2,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-01-04T12:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2099-01-18",
+        "alarmTime": 4072431600000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2099-01-18"
+      }
+    },
+    {
+      "name": "biweekly Sunday-only, fdow Mon: Sunday ends the first week",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0
+        ],
+        "startDate": 47121,
+        "repeatInterval": 2,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-01-04T12:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 1,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2099-01-11",
+        "alarmTime": 4071826800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2099-01-05"
+      }
+    },
+    {
+      "name": "every 3 days",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 47117,
+        "repeatInterval": 3,
+        "repeatUnit": "DAY",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-01-01T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2099-01-04",
+        "alarmTime": 4071222000000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2099-01-04"
+      }
+    },
+    {
+      "name": "every 6 days for 2 days: second day of run",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 47333,
+        "repeatInterval": 6,
+        "repeatUnit": "DAY",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": 2,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-08-05T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2099-08-06",
+        "alarmTime": 4089708000000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2099-08-05"
+      }
+    },
+    {
+      "name": "every 6 days for 2 days: next run",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 47333,
+        "repeatInterval": 6,
+        "repeatUnit": "DAY",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": 2,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-08-06T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2099-08-11",
+        "alarmTime": 4090140000000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2099-08-11"
+      }
+    },
+    {
+      "name": "weekly 2-day run without a chosen day never rings",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          5,
+          6
+        ],
+        "startDate": 47345,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": 2,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-08-16T12:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": null,
+        "alarmTime": null,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": null
+      }
+    },
+    {
+      "name": "weekly 1-week run reaches Friday",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          5,
+          6
+        ],
+        "startDate": 47345,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": 1,
+        "repeatDurationUnit": "WEEK",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-08-16T12:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2099-08-21",
+        "alarmTime": 4091004000000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2099-08-16"
+      }
+    },
+    {
+      "name": "yearly for 1 month (December): mid-run",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20788,
+        "repeatInterval": 1,
+        "repeatUnit": "YEAR",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": 1,
+        "repeatDurationUnit": "MONTH",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-12-15T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-12-16",
+        "alarmTime": 1797433200000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-12-01"
+      }
+    },
+    {
+      "name": "yearly for 1 month (December): after run -> next December",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20788,
+        "repeatInterval": 1,
+        "repeatUnit": "YEAR",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": 1,
+        "repeatDurationUnit": "MONTH",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-12-31T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2027-12-01",
+        "alarmTime": 1827673200000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2027-12-01"
+      }
+    },
+    {
+      "name": "monthly on the 31st: January",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 47147,
+        "repeatInterval": 1,
+        "repeatUnit": "MONTH",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-01-30T12:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2099-01-31",
+        "alarmTime": 4073554800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2099-01-31"
+      }
+    },
+    {
+      "name": "monthly on the 31st: clamps to Feb 28",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 47147,
+        "repeatInterval": 1,
+        "repeatUnit": "MONTH",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-02-01T12:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2099-02-28",
+        "alarmTime": 4075974000000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2099-02-28"
+      }
+    },
+    {
+      "name": "monthly on the 31st: back to Mar 31",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 47147,
+        "repeatInterval": 1,
+        "repeatUnit": "MONTH",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-02-28T07:30",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2099-03-31",
+        "alarmTime": 4078648800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2099-03-31"
+      }
+    },
+    {
+      "name": "monthly 3rd Monday",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 47135,
+        "repeatInterval": 1,
+        "repeatUnit": "MONTH",
+        "repeatAnchor": "DAY_OF_WEEK",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-01-19T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2099-02-16",
+        "alarmTime": 4074937200000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2099-02-16"
+      }
+    },
+    {
+      "name": "monthly 3rd Monday again",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 47135,
+        "repeatInterval": 1,
+        "repeatUnit": "MONTH",
+        "repeatAnchor": "DAY_OF_WEEK",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-02-16T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2099-03-16",
+        "alarmTime": 4077352800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2099-03-16"
+      }
+    },
+    {
+      "name": "monthly 2nd Tuesday",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20739,
+        "repeatInterval": 1,
+        "repeatUnit": "MONTH",
+        "repeatAnchor": "DAY_OF_WEEK",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-10-13T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-11-10",
+        "alarmTime": 1794322800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-11-10"
+      }
+    },
+    {
+      "name": "monthly 5th Thursday skips November",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20755,
+        "repeatInterval": 1,
+        "repeatUnit": "MONTH",
+        "repeatAnchor": "DAY_OF_WEEK",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-10-29T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-12-31",
+        "alarmTime": 1798729200000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-12-31"
+      }
+    },
+    {
+      "name": "yearly 3rd Monday of August",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 47345,
+        "repeatInterval": 1,
+        "repeatUnit": "YEAR",
+        "repeatAnchor": "DAY_OF_WEEK",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-08-17T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2100-08-16",
+        "alarmTime": 4122108000000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2100-08-16"
+      }
+    },
+    {
+      "name": "every 2 years on Mar 5",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 47180,
+        "repeatInterval": 2,
+        "repeatUnit": "YEAR",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2099-03-05T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2101-03-05",
+        "alarmTime": 4139478000000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2101-03-05"
+      }
+    },
+    {
+      "name": "yearly Feb 29 clamps to Feb 28",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 21243,
+        "repeatInterval": 1,
+        "repeatUnit": "YEAR",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2028-02-29T08:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2029-02-28",
+        "alarmTime": 1866985200000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2029-02-28"
+      }
+    },
+    {
+      "name": "endDate passed -> ended",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20721,
+        "repeatInterval": 1,
+        "repeatUnit": "DAY",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": 20725,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-09-30T06:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-09-30",
+        "alarmTime": 1790776800000,
+        "hasRecurrenceEnded": true,
+        "nextRepetitionStart": "2026-09-30"
+      }
+    },
+    {
+      "name": "endDate ahead -> not ended",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20721,
+        "repeatInterval": 1,
+        "repeatUnit": "DAY",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": 20731,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-09-30T06:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-09-30",
+        "alarmTime": 1790776800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-09-30"
+      }
+    },
+    {
+      "name": "endOccurrences 2 rung out -> ended",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20721,
+        "repeatInterval": 1,
+        "repeatUnit": "DAY",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": 2,
+        "dismissedAt": null
+      },
+      "now": "2026-09-30T06:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-09-30",
+        "alarmTime": 1790776800000,
+        "hasRecurrenceEnded": true,
+        "nextRepetitionStart": "2026-09-30"
+      }
+    },
+    {
+      "name": "endOccurrences 10 pending -> not ended",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20721,
+        "repeatInterval": 1,
+        "repeatUnit": "DAY",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": 10,
+        "dismissedAt": null
+      },
+      "now": "2026-09-30T06:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-09-30",
+        "alarmTime": 1790776800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-09-30"
+      }
+    },
+    {
+      "name": "spring-forward gap 02:30 -> 03:30 PDT",
+      "alarm": {
+        "time": 9000000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20884,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2027-03-13T23:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2027-03-14",
+        "alarmTime": 1805020200000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2027-03-14"
+      }
+    },
+    {
+      "name": "fall-back overlap 01:30 -> earlier (PDT) offset",
+      "alarm": {
+        "time": 5400000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20751,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-10-31T23:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-11-01",
+        "alarmTime": 1793521800000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-11-01"
+      }
+    },
+    {
+      "name": "07:00 on fall-back day is PST",
+      "alarm": {
+        "time": 25200000,
+        "enabled": true,
+        "days": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "startDate": 20751,
+        "repeatInterval": 1,
+        "repeatUnit": "WEEK",
+        "repeatAnchor": "DAY_OF_MONTH",
+        "repeatDuration": null,
+        "repeatDurationUnit": "DAY",
+        "endDate": null,
+        "endOccurrences": null,
+        "dismissedAt": null
+      },
+      "now": "2026-10-31T23:00",
+      "zone": "America/Los_Angeles",
+      "firstDayOfWeek": 7,
+      "skipToday": false,
+      "expect": {
+        "nextOccurrence": "2026-11-01",
+        "alarmTime": 1793545200000,
+        "hasRecurrenceEnded": false,
+        "nextRepetitionStart": "2026-11-01"
+      }
+    }
+  ]
+}

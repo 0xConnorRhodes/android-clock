@@ -55,11 +55,16 @@ class MainActivity : ComponentActivity() {
             stopwatchService.onPositionChange = {
                 stopwatchModel.currentPosition = it
             }
+            stopwatchModel.setLaps(stopwatchService.laps)
+            stopwatchService.onLapsChange = {
+                runOnUiThread { stopwatchModel.setLaps(it) }
+            }
         }
 
         override fun onServiceDisconnected(p0: ComponentName?) {
             stopwatchService.onStateChange = {}
             stopwatchService.onPositionChange = {}
+            stopwatchService.onLapsChange = {}
         }
     }
 
@@ -92,6 +97,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // UnifiedPush registration is idempotent; the distributor answers the endpoint
+        // to ClockPushService, which ships it to the server on the next sync.
+        com.bnyro.clock.sync.ClockPushService.register(this)
 
         val allPermissions = PermissionModel.allPermissions
         val requiredPermissions = allPermissions.any {

@@ -4,11 +4,20 @@ import android.app.Application
 import android.content.Context
 import android.os.Build
 import com.bnyro.clock.data.database.AppDatabase
+import com.bnyro.clock.domain.model.PersistentTimer
+import com.bnyro.clock.sync.SyncClock
+import com.bnyro.clock.sync.SyncWorker
+import com.bnyro.clock.telemetry.Telemetry
 import com.bnyro.clock.util.NotificationHelper
 import com.bnyro.clock.util.Preferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class App : Application() {
     lateinit var container: AppContainer
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     //should work for android 6 OR all higher
     private val safeContext: Context by lazy {
@@ -32,7 +41,29 @@ class App : Application() {
 
         NotificationHelper.createStaticNotificationChannels(this)
 
+        Telemetry.init(this)
+
         container = AppContainer(database)
+        // every local write lands here (via the repositories) -> debounced sync
+        container.onLocalChange = { SyncWorker.request(this) }
+
+        appScope.launch {
+            SyncClock.load(container.syncDao)
+            migrateLegacyPresets()
+            // sync on app open; the periodic fallback is (re-)armed by the same call
+            SyncWorker.request(this@App, expedited = true)
+        }
+    }
+
+    /** One-time: seed the presets table from the upstream SharedPreferences CSV. */
+    private suspend fun migrateLegacyPresets() {
+        if (Preferences.instance.getBoolean(Preferences.presetsMigratedKey, false)) return
+        if (container.presetRepository.countAll() == 0) {
+            for (seconds in PersistentTimer.legacyTimerSeconds()) {
+                container.presetRepository.add(seconds)
+            }
+        }
+        Preferences.edit { putBoolean(Preferences.presetsMigratedKey, true) }
     }
     private fun migrateToDeviceProtectedStorage() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {

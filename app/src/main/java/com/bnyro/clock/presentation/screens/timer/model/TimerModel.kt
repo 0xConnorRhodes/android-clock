@@ -3,19 +3,25 @@ package com.bnyro.clock.presentation.screens.timer.model
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.app.Application
 import androidx.compose.runtime.SnapshotMutationPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.bnyro.clock.App
 import com.bnyro.clock.domain.model.PersistentTimer
 import com.bnyro.clock.domain.model.TimerDescriptor
 import com.bnyro.clock.domain.model.TimerObject
 import com.bnyro.clock.util.services.TimerService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
-class TimerModel : ViewModel() {
+class TimerModel(application: Application) : AndroidViewModel(application) {
+    private val presetRepository = (application as App).container.presetRepository
+
     val _timerObjects = MutableStateFlow(emptyList<TimerObject>())
     val scheduledObjects = _timerObjects.asStateFlow()
 
@@ -24,16 +30,17 @@ class TimerModel : ViewModel() {
     var updateRingtone: (id: Int, newRingtoneUri: Uri?) -> Unit = { _, _ -> }
     var updateVibrate: (id: Int, vibrate: Boolean) -> Unit = { _, _ -> }
 
-    var persistentTimers by mutableStateOf(
-        PersistentTimer.getTimers(),
-        policy = object : SnapshotMutationPolicy<List<PersistentTimer>> {
-            override fun equivalent(a: List<PersistentTimer>, b: List<PersistentTimer>): Boolean {
-                if (a == b) return true
-                PersistentTimer.setTimers(b)
-                return false
+    // fork divergence: presets live in Room (synced `preset` docs) instead of a prefs CSV
+    var persistentTimers by mutableStateOf(emptyList<PersistentTimer>())
+        private set
+
+    init {
+        viewModelScope.launch {
+            presetRepository.getActiveStream().collect { presets ->
+                persistentTimers = presets.map { PersistentTimer(it.seconds, it.uuid) }
             }
         }
-    )
+    }
 
 
 
@@ -60,12 +67,13 @@ class TimerModel : ViewModel() {
     }
 
     fun removePersistentTimer(index: Int) {
-        persistentTimers = persistentTimers.filterIndexed { i, _ -> i != index }
+        val preset = persistentTimers.getOrNull(index) ?: return
+        viewModelScope.launch { presetRepository.remove(preset.uuid) }
     }
 
     fun addPersistentTimer(seconds: Int) {
         if (seconds == 0) return
-        persistentTimers = (persistentTimers + PersistentTimer(seconds)).distinct()
+        viewModelScope.launch { presetRepository.add(seconds) }
     }
 
     fun startTimer(context: Context, delay: Int? = null) {

@@ -69,7 +69,7 @@ class AlarmModel(application: Application) : AndroidViewModel(application) {
 
     fun copyAlarm(alarm: Alarm) {
         viewModelScope.launch {
-            createUpdateDeleteAlarmUseCase.createAlarm(alarm.copy(id = 0L))
+            createUpdateDeleteAlarmUseCase.createAlarm(alarm.copy(id = 0L, uuid = "", deleted = false))
         }
     }
 

@@ -31,6 +31,9 @@ class AlarmReceiver : BroadcastReceiver() {
 
         val playAlarm = Intent(context, AlarmService::class.java)
         playAlarm.putExtra(AlarmHelper.EXTRA_ID, id)
+        if (intent.hasExtra(AlarmHelper.EXTRA_AT)) {
+            playAlarm.putExtra(AlarmHelper.EXTRA_AT, intent.getLongExtra(AlarmHelper.EXTRA_AT, 0L))
+        }
         ContextCompat.startForegroundService(context, playAlarm)
 
         AlarmHelper.enqueue(context, alarm)
