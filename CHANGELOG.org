@@ -1,0 +1,19 @@
+#+title: clock changelog
+
+* clock: alarm/timer audio pinned to phone speaker (Bluetooth/USB re-route guard)
+<2026-09-30 Wed>
+
+Alarms, timers, and ringtone previews must never blast through connected
+headphones - only the phone speaker. All sounds already route through
+=AudioDeviceHelper= (=MediaPlayer.setPreferredDevice= →
+=TYPE_BUILTIN_SPEAKER=), but that API is only a request: the platform can
+re-route later, e.g. when Bluetooth or USB headphones (re)connect
+mid-ring. =AudioDeviceHelper.routeToSpeaker= now also registers a routing
+listener on each player that re-asserts the speaker whenever the routed
+device lands anywhere else, and reports the leak as a =speaker_reroute=
+telemetry event (with the offending device type) so field failures are
+visible in =the telemetry database=. Verified from AOSP source that
+notification channels without an explicit =setSound= play no sound
+(=NotificationRecord.calculateSound= returns the channel's null), so the
+app's ringing notifications can't leak system-routed audio. Details:
+=learnings/force-speaker-bypass-bluetooth.md=.
