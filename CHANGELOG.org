@@ -16,6 +16,7 @@ POST_NOTIFICATIONS since FGS notifications are exempt on 13+), the wake
 lock is held while any timer rings, and when the ring ends the service
 re-attaches its foreground notification to a remaining timer or stops.
 Alarms were already foreground-the-whole-ring and are unchanged.
+Verified on device: 1-min timer, screen off, ring continues until dismissed.
 
 * clock: alarm/timer audio pinned to phone speaker (Bluetooth/USB re-route guard)
 <2026-09-30 Wed>
