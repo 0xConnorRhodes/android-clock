@@ -47,7 +47,8 @@ object Telemetry {
             android.util.Base64.NO_WRAP
         )
         if (started.compareAndSet(false, true)) thread.start()
-        request("PUT", "${BuildConfig.COUCH_URL.trimEnd('/')}/$DB_NAME", null) { _, _ -> }
+        // no network here: App.onCreate calls this on the main thread. The DB is created
+        // lazily by the telemetry thread (ensureDb on the first 404).
     }
 
     fun event(type: String, payload: Map<String, Any?> = emptyMap()) {

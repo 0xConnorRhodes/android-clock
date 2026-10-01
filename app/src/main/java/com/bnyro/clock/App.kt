@@ -3,6 +3,7 @@ package com.bnyro.clock
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import com.bnyro.clock.data.database.AppDatabase
 import com.bnyro.clock.domain.model.PersistentTimer
 import com.bnyro.clock.sync.SyncClock
@@ -48,10 +49,16 @@ class App : Application() {
         container.onLocalChange = { SyncWorker.request(this) }
 
         appScope.launch {
-            SyncClock.load(container.syncDao)
-            migrateLegacyPresets()
-            // sync on app open; the periodic fallback is (re-)armed by the same call
-            SyncWorker.request(this@App, expedited = true)
+            // runCatching: a failed Room migration must not crash-loop the app at launch
+            runCatching {
+                SyncClock.load(container.syncDao)
+                migrateLegacyPresets()
+                // sync on app open; the periodic fallback is (re-)armed by the same call
+                SyncWorker.request(this@App, expedited = true)
+            }.onFailure {
+                Log.e("App", "async init failed", it)
+                Telemetry.event("app_init_fail", mapOf("error" to it.message))
+            }
         }
     }
 
