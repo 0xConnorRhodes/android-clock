@@ -49,17 +49,21 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         private const val PERIODIC = "clock-sync-periodic"
         private const val DEBOUNCE_MS = 1_000L
 
-        /** Debounced sync after a local change (or a push / app open: expedited). */
+        /** Debounced sync after a local change (or immediate for a push / app open). */
         fun request(context: Context, expedited: Boolean = false) {
             val wm = WorkManager.getInstance(context)
+            // note: WorkRequest.Builder throws "Expedited jobs cannot be delayed" if a request
+            // is both expedited and delayed, so expedited here just skips the debounce delay
             wm.enqueueUniqueWork(
                 UNIQUE,
                 ExistingWorkPolicy.REPLACE,
                 OneTimeWorkRequestBuilder<SyncWorker>()
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .setInitialDelay(DEBOUNCE_MS, TimeUnit.MILLISECONDS)
+                    .setInitialDelay(
+                        if (expedited) 0L else DEBOUNCE_MS,
+                        TimeUnit.MILLISECONDS
+                    )
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                    .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                     .build()
             )
             wm.enqueueUniquePeriodicWork(
@@ -70,7 +74,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
                     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                     .build()
             )
-            if (expedited) Telemetry.event("sync_requested", mapOf("expedited" to true))
+            Telemetry.event("sync_requested", mapOf("expedited" to expedited))
         }
 
         private suspend fun recordError(context: Context, message: String) {
