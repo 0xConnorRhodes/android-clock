@@ -179,7 +179,7 @@ class TimerService : Service() {
     }
 
     private fun releaseWakeLockIfIdle() {
-        if (timerObjects.none { it.state.value == WatchState.RUNNING }) {
+        if (timerObjects.none { it.state.value == WatchState.RUNNING || it.ringing }) {
             releaseWakeLock()
         }
     }
@@ -228,10 +228,10 @@ class TimerService : Service() {
         if (intent?.action == ACTION_TIMER_EXPIRED) {
             val id = intent.getIntExtra(ID_EXTRA_KEY, 0)
             val obj = timerObjects.find { it.id == id }
-            // started via startForegroundService: must go foreground before anything else
-            promoteToForeground(obj)
 
             if (obj == null) {
+                // started via startForegroundService: must go foreground before anything else
+                promoteToForeground(null)
                 Log.e("TimerService", "error D:D:D:DD:D:D:D:D:D:")
                 NotificationManagerCompat.from(this).cancel(id)
                 stopIfIdle()
@@ -239,11 +239,12 @@ class TimerService : Service() {
             }
 
             if (!obj.ringing) {
+                // started via startForegroundService: must go foreground before anything else
+                promoteToForeground(obj)
                 expire(obj)
-            } else if (timerObjects.none { !it.ringing }) {
-                // already rung while restoring in onCreate: drop the placeholder foreground state
-                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                isForeground = false
+            } else {
+                // already ringing (restored in onCreate): foreground is the ringing
+                // notification posted by expire(), just drop the stale running one
                 NotificationManagerCompat.from(this).cancel(obj.id)
             }
 
@@ -449,17 +450,13 @@ class TimerService : Service() {
         val notificationManager = NotificationManagerCompat.from(this)
         notificationManager.cancel(obj.id)
 
-        if (timerObjects.size <= 1) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            isForeground = false
-        }
-
         showFinishedNotification(obj)
         obj.currentPosition.value = 0
         obj.state.value = WatchState.PAUSED
         obj.ringing = true
 
-        releaseWakeLockIfIdle()
+        // stay awake while ringing: with the CPU asleep the process can be frozen/killed
+        acquireWakeLock()
 
         persist(obj)
         invokeChangeListener()
@@ -471,6 +468,16 @@ class TimerService : Service() {
         obj.ringing = false
         if (timerObjects.none { it.ringing }) stopAudio()
         NotificationManagerCompat.from(this).cancel(finishedNotificationId(obj))
+        // the cancelled notification was the foreground one while ringing
+        demoteRingingForeground()
+    }
+
+    /** Ringing ended: re-attach the foreground notification to a live timer (if any). */
+    private fun demoteRingingForeground() {
+        if (timerObjects.any { it.ringing }) return
+        val active = timerObjects.firstOrNull() ?: return
+        startForeground(active.id, getNotification(active))
+        isForeground = true
     }
 
     private fun updateNotification(timerObject: TimerObject) {
@@ -502,6 +509,9 @@ class TimerService : Service() {
             stopForeground(STOP_FOREGROUND_REMOVE)
             isForeground = false
             stopSelf()
+        } else {
+            // the cancelled finished notification was the foreground one while ringing
+            demoteRingingForeground()
         }
     }
 
@@ -509,11 +519,6 @@ class TimerService : Service() {
         (Integer.MAX_VALUE / 3) + timerObject.id * 10
 
     private fun showFinishedNotification(timerObject: TimerObject) {
-        if (ActivityCompat.checkSelfPermission(
-                this, Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) return
-
         val notificationChannelId = NotificationHelper.TIMER_FINISHED_CHANNEL
         val finishedNotificationId = finishedNotificationId(timerObject)
 
@@ -567,14 +572,19 @@ class TimerService : Service() {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setDeleteIntent(deletePendingIntent)
-            .setOngoing(false)
+            .setOngoing(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(stopAction)
             .addAction(restartAction)
             .build().apply {
                 flags = flags or NotificationCompat.FLAG_INSISTENT
             }
 
-        NotificationManagerCompat.from(this).notify(finishedNotificationId, notification)
+        // The ringing notification IS the foreground notification: a cached process
+        // is frozen/killed by Android within seconds, silencing the ring until the
+        // app is reopened. FGS notifications show without POST_NOTIFICATIONS on 13+.
+        startForeground(finishedNotificationId, notification)
+        isForeground = true
     }
 
     private fun pauseResumeAction(timerObject: TimerObject): NotificationCompat.Action {

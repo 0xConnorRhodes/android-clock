@@ -1,5 +1,22 @@
 #+title: clock changelog
 
+* clock: timers keep ringing in background until dismissed
+<2026-09-30 Wed>
+
+Timers went silent a few seconds after firing and only came back when the
+app was opened. Cause: =TimerService= dropped its foreground state the
+moment a timer expired (both in =expire()= when it was the only timer and
+in the =ACTION_TIMER_EXPIRED= branch when all timers were ringing) and
+released the wake lock, so the process went cached and Android
+froze/killed it mid-ring; reopening the app restarted the process,
+restored the RINGING row from Room and rang again. Now the ringing
+notification itself is the foreground-service notification (ongoing,
+category ALARM, =FOREGROUND_SERVICE_IMMEDIATE=, shown even without
+POST_NOTIFICATIONS since FGS notifications are exempt on 13+), the wake
+lock is held while any timer rings, and when the ring ends the service
+re-attaches its foreground notification to a remaining timer or stops.
+Alarms were already foreground-the-whole-ring and are unchanged.
+
 * clock: alarm/timer audio pinned to phone speaker (Bluetooth/USB re-route guard)
 <2026-09-30 Wed>
 
