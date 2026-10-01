@@ -1,6 +1,5 @@
 package com.bnyro.clock.sync
 
-import android.content.Context
 import android.util.Log
 import com.bnyro.clock.App
 import com.bnyro.clock.telemetry.Telemetry
@@ -81,11 +80,22 @@ class ClockPushService : PushService() {
     companion object {
         private const val TAG = "ClockPush"
 
-        /** Idempotent: safe on every app open. */
-        fun register(context: Context) {
-            org.unifiedpush.android.connector.UnifiedPush.register(
-                context, messageForDistributor = "Clock"
-            )
+        /** Idempotent: safe on every app open. First use saves the distributor
+         *  (connector 3.x `register` silently no-ops until one is saved). */
+        fun register(activity: android.app.Activity) {
+            if (org.unifiedpush.android.connector.UnifiedPush.getDistributors(activity).isEmpty()) {
+                Telemetry.event("push_no_distributor")
+                return
+            }
+            org.unifiedpush.android.connector.UnifiedPush.tryUseCurrentOrDefaultDistributor(activity) { success ->
+                if (!success) {
+                    Telemetry.event("push_register_attempt", mapOf("ok" to false))
+                    return@tryUseCurrentOrDefaultDistributor
+                }
+                org.unifiedpush.android.connector.UnifiedPush.register(
+                    activity, messageForDistributor = "Clock"
+                )
+            }
         }
     }
 }
