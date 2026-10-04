@@ -1,5 +1,28 @@
 #+title: clock changelog
 
+* clock: ack push-applied docs (sync status stuck pending)
+<2026-10-01 Thu>
+
+ClockPushService dropped the ack list SyncEngine.apply returns, so docs
+applied from a push payload were never acked to the server - API responses
+kept reporting =sync: pending= after the phone had already applied them.
+Acks now persist to sync_acks and go out on the next /sync. E2E verified
+before this fix: API timer reached the phone via UnifiedPush in ~3 s and
+rang on time.
+
+* clock: UnifiedPush registration never ran (silent no-op)
+<2026-10-01 Thu>
+
+Connector 3.x =UnifiedPush.register= returns silently when no distributor
+has been saved for the app yet (=getDistributor(...) ?: return=), so the
+clock app never got a push endpoint - API changes only reached the phone on
+periodic/app-open sync, minutes late (the 2m E2E timer expired unseen and
+became a missed-timer notice). Registration now goes through
+=tryUseCurrentOrDefaultDistributor= first, the same pattern as
+agent_messenger/devsession/health. Verified the distributor pipeline itself
+is alive by pushing to devsession's ntfy.sh endpoint (delivered in 20 s).
+Needs a rebuild.
+
 * clock: timers keep ringing in background until dismissed
 <2026-09-30 Wed>
 
@@ -35,3 +58,40 @@ notification channels without an explicit =setSound= play no sound
 (=NotificationRecord.calculateSound= returns the channel's null), so the
 app's ringing notifications can't leak system-routed audio. Details:
 =learnings/force-speaker-bypass-bluetooth.md=.
+
+* clock: fix sync never arming + settings tap crash
+<2026-09-30 Wed>
+
+Two bugs found by inspecting the shipped v6 APK: (1) the app never declared
+=android.permission.INTERNET= (upstream clock apps don't use the network), so
+every sync/telemetry call failed before leaving the phone - "never synced",
+zero HTTP, zero telemetry; (2) =SyncWorker.request()= combined
+=setExpedited= with =setInitialDelay=, which throws
+"Expedited jobs cannot be delayed" - swallowed at app open (so sync was
+never armed) and fatal on the settings Sync-status tap. "Expedited" now just
+skips the debounce delay. See
+=the app learnings/sync-fork-internet-permission-and-expedited-delay.md=.
+Needs a rebuild.
+
+* clock: fix launch crash (network on main thread in Telemetry.init)
+<2026-09-30 Wed>
+
+=Telemetry.init= did a synchronous HttpURLConnection PUT (ensureDb) inside
+=App.onCreate= → NetworkOnMainThreadException → the app crashed before the
+first frame. DB creation is now lazy on the telemetry thread (ensureDb runs
+on the first 404). Also wrapped the async init block (Room open + migration,
+preset migration, first sync) in runCatching so a migration failure logs
++ reports instead of crash-looping. Needs a rebuild.
+
+* clock: API + offline-first sync + ntfy fan-out (needs build)
+<2026-09-30 Wed>
+
+Finished the clock-fork sync work: server =/clock/*= module (CouchDB-backed,
+LWW sync feed, Python recurrence port with shared golden vectors, scheduler
+with ntfy.sh fan-out and signed action buttons, UnifiedPush wake) is tested
+and live; the Android side (Room-persisted timers/stopwatch/presets,
+=sync/= package with SyncWorker + ClockPushService + apply engine, missed
+notifications, settings UI, =RecurrenceVectorsTest=) is written but NOT yet
+built to the phone - run =./gradlew test= + release on the build machine.
+Also fixed =scripts/bin/clock= hitting a 307 on the overview call (httpx
+=base_url= + empty path resolves to =/clock/=).
