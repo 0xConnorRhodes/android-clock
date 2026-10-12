@@ -10,6 +10,7 @@ import com.bnyro.clock.telemetry.Telemetry
 import com.bnyro.clock.util.services.RingingOccurrence
 import com.bnyro.clock.util.services.ServiceKicker
 import com.bnyro.clock.util.services.TimerService
+import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
 /**
@@ -27,11 +28,17 @@ object SyncEngine {
         var timers = false
     }
 
+    /** Result of [apply]: winning docs as acks, plus docs that threw while applying.
+     * A non-zero [failed] must stop the caller from advancing the sync cursor,
+     * or those docs are stranded past the cursor and never redelivered. */
+    data class ApplyOutcome(val acks: List<SyncAck>, val failed: Int)
+
     /** Apply [docs] (any order); returns the ids that won and were stored, as `acks`. */
-    suspend fun apply(context: Context, docs: List<JSONObject>): List<SyncAck> {
+    suspend fun apply(context: Context, docs: List<JSONObject>): ApplyOutcome {
         val container = (context.applicationContext as App).container
         val applied = Applied()
         val acks = mutableListOf<SyncAck>()
+        var failed = 0
         val sorted = docs.sortedBy { SyncDocs.TYPE_ORDER.indexOf(SyncDocs.meta(it).type) }
 
         for (doc in sorted) {
@@ -76,14 +83,21 @@ object SyncEngine {
                     SyncDocs.OCCURRENCE -> applyOccurrence(context, container, m, doc, acks)
                 }
             }.onFailure {
+                // A cancelled worker must abort the whole apply: swallowing this
+                // here let Runner.sync store the response cursor with nothing
+                // applied, stranding every doc in that response forever
+                // (WorkManager REPLACE cancels a running sync ~400 ms after app
+                // open, when the push endpoint re-registers and re-requests).
+                if (it is CancellationException) throw it
+                failed++
                 Log.w(TAG, "applying ${m.type}:${m.id.take(8)} failed", it)
                 Telemetry.event("apply_fail", mapOf("type" to m.type, "error" to it.message))
             }
         }
 
         if (applied.timers) ensureTimerService(context)
-        Telemetry.event("apply", mapOf("docs" to docs.size, "applied" to acks.size))
-        return acks
+        Telemetry.event("apply", mapOf("docs" to docs.size, "applied" to acks.size, "failed" to failed))
+        return ApplyOutcome(acks, failed)
     }
 
     /** Contract LWW: an incoming doc wins against the local row (null = unknown = accept). */

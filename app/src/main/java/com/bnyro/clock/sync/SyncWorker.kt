@@ -17,6 +17,7 @@ import com.bnyro.clock.App
 import com.bnyro.clock.BuildConfig
 import com.bnyro.clock.telemetry.Telemetry
 import com.bnyro.clock.util.Preferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -36,6 +37,10 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             .fold({
                 Result.success()
             }, { e ->
+                // cancelled (e.g. REPLACE'd by a newer sync request) is not a
+                // failure: rethrow so the result is ignored and nothing records
+                // a bogus error state
+                if (e is CancellationException) throw e
                 Log.w(TAG, "sync failed", e)
                 Telemetry.event("sync_fail", mapOf("error" to (e.message ?: e.javaClass.simpleName)))
                 recordError(applicationContext, e.message ?: e.javaClass.simpleName)
@@ -144,13 +149,16 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             val midpoint = (sentAt + System.currentTimeMillis()) / 2
             SyncClock.offsetMs = response.optLong("serverTime", midpoint) - midpoint
 
-            // 4. apply what came back, ack it, and only then advance the cursor
+            // 4. apply what came back, ack what applied. The cursor only advances
+            // when every doc applied - a doc that threw would otherwise be
+            // stranded past the cursor and never redelivered (it re-arrives on
+            // the next sync instead, same as a worker cancelled mid-apply).
             val responseDocs = response.optJSONArray("docs") ?: JSONArray()
-            val applied = SyncEngine.apply(
+            val outcome = SyncEngine.apply(
                 context,
                 (0 until responseDocs.length()).map { responseDocs.optJSONObject(it) }
             )
-            for (ack in applied) syncDao.addAck(ack)
+            for (ack in outcome.acks) syncDao.addAck(ack)
 
             // 5. rows we pushed whose stamp is still ours are clean; acks were delivered.
             // (A newer local write changed updatedAt, so the guard skips it; a rejected row's
@@ -179,16 +187,25 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
 
             syncDao.upsertState(
                 state.copy(
-                    cursor = response.optString("cursor").takeIf { it.isNotBlank() },
+                    cursor = if (outcome.failed == 0)
+                        response.optString("cursor").takeIf { it.isNotBlank() }
+                    else
+                        state.cursor,
                     offsetMs = SyncClock.offsetMs,
                     lastSyncedAt = SyncClock.now(),
                     lastAttemptAt = SyncClock.now(),
-                    lastError = null
+                    lastError = if (outcome.failed == 0) null
+                    else "${outcome.failed} doc(s) failed to apply; cursor held"
                 )
             )
             Telemetry.event(
                 "sync",
-                mapOf("pushed" to pushed.size, "pulled" to responseDocs.length(), "applied" to applied.size)
+                mapOf(
+                    "pushed" to pushed.size,
+                    "pulled" to responseDocs.length(),
+                    "applied" to outcome.acks.size,
+                    "failed" to outcome.failed
+                )
             )
 
             val stale = (state.lastSyncedAt ?: 0L) < SyncClock.now() - 24 * 3600_000L

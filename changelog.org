@@ -1,5 +1,27 @@
 #+title: clock changelog
 
+* clock: API-set timers never arrived (cancelled sync advanced the cursor)
+<2026-10-12 Sun>
+
+Timers set via the API stayed `sync: pending` forever on the new phone
+(v12): app open fires an expedited sync, then ~400 ms later push
+re-registration (`onNewEndpoint`) fires another, and
+`ExistingWorkPolicy.REPLACE` cancelled the first worker mid-apply.
+`SyncEngine.apply`'s per-doc `runCatching` swallowed the
+`CancellationException`, so `Runner.sync` continued - and its suspend
+Room `upsertState` completed under cancellation, persisting the
+response cursor despite applying nothing. The replacement sync sent
+the advanced cursor, got 0 docs back, and both API timers were
+stranded past the cursor with no self-heal (see
+`learnings/sync-cursor-advances-past-cancelled-apply.md`). Fixes:
+`apply` rethrows `CancellationException` and returns
+`ApplyOutcome(acks, failed)`; `Runner.sync` advances the cursor only
+when `failed == 0` (otherwise holds it, records `lastError`, failed
+docs re-arrive next sync); `doWork` rethrows cancellation instead of
+recording a bogus error; push apply path adapted. The REPLACE race is
+now benign - the killed worker stores no cursor and the replacement
+re-pulls the same docs. Needs a build.
+
 * clock: timer ring self-heals + ring telemetry (silent until app opened)
 <2026-10-12 Mon>
 

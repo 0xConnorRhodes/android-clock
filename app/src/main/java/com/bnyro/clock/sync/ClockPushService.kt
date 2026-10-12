@@ -53,7 +53,7 @@ class ClockPushService : PushService() {
             val docs: JSONArray = json.optJSONArray("docs") ?: JSONArray()
             val list = (0 until docs.length()).mapNotNull { docs.optJSONObject(it) }
             if (list.isNotEmpty()) {
-                val appliedAcks = runCatching { SyncEngine.apply(applicationContext, list) }
+                val appliedAcks = runCatching { SyncEngine.apply(applicationContext, list).acks }
                     .onFailure { Log.w(TAG, "applying push docs failed", it) }
                     .getOrDefault(emptyList())
                 for (ack in appliedAcks) container.syncDao.addAck(ack)
