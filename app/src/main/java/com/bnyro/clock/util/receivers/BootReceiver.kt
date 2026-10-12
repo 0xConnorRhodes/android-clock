@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.core.os.UserManagerCompat
 import com.bnyro.clock.App
 import com.bnyro.clock.util.AlarmHelper
+import com.bnyro.clock.util.services.ServiceKicker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
@@ -39,6 +40,12 @@ class BootReceiver : BroadcastReceiver() {
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
+            }
+
+            // resume timers persisted in Room: the service reschedules running ones
+            // and re-rings a RINGING row within its restore grace window
+            runCatching {
+                ServiceKicker.startTarget(safeContext, ServiceKicker.TARGET_TIMER)
             }
         }
     }

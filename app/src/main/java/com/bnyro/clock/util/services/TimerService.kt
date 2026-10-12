@@ -39,6 +39,7 @@ import com.bnyro.clock.domain.model.TimerStates
 import com.bnyro.clock.domain.model.WatchState
 import com.bnyro.clock.sync.MissedNotifier
 import com.bnyro.clock.sync.SyncClock
+import com.bnyro.clock.telemetry.Telemetry
 import com.bnyro.clock.ui.MainActivity
 import com.bnyro.clock.util.AudioDeviceHelper
 import com.bnyro.clock.util.NotificationHelper
@@ -83,6 +84,15 @@ class TimerService : Service() {
     var timerObjects = mutableListOf<TimerObject>()
 
     private var wakeLock: PowerManager.WakeLock? = null
+    private val createdAt = System.currentTimeMillis()
+
+    /** Set by the MediaPlayer error listener: the ring audio died mid-play. */
+    @Volatile
+    private var ringAudioFailed = false
+    private var lastRingVerify = 0L
+
+    /** Ring episodes that failed to produce audio (telemetry rate limit). */
+    private val playFailCounts = mutableMapOf<Int, Int>()
 
     private fun scheduleAlarm(timerObject: TimerObject) {
         scheduleExpiry(this, timerObject.id, timerObject.endsAt)
@@ -120,25 +130,59 @@ class TimerService : Service() {
 
     private fun play(timerObject: TimerObject) {
         stopAudio()
-        val alert: Uri = timerObject.ringtone ?: RingtoneManager.getDefaultUri(
-            RingtoneManager.TYPE_ALARM
-        )
+        val fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val primary = timerObject.ringtone ?: fallback
 
-        mediaPlayer = MediaPlayer()
-
-        try {
-            mediaPlayer!!.setDataSource(this, alert)
-            startAlarm(mediaPlayer!!)
-        } catch (e: Exception) {
-            Log.e("failed to play ringtone", e.message, e)
+        ringAudioFailed = false
+        mediaPlayer = tryPlay(primary)
+        if (mediaPlayer == null && primary != fallback) {
+            // a ringtone URI synced from another device may not resolve here
+            mediaPlayer = tryPlay(fallback)
         }
+
+        if (mediaPlayer == null) {
+            val fails = (playFailCounts[timerObject.id] ?: 0) + 1
+            playFailCounts[timerObject.id] = fails
+            if (fails <= 2 || fails % 12 == 0) {
+                Telemetry.event(
+                    "timer_ring_play_fail",
+                    mapOf(
+                        "id" to timerObject.id,
+                        "attempt" to fails,
+                        "ringtone" to timerObject.ringtone?.toString()?.take(120)
+                    )
+                )
+            }
+            isPlaying = false
+        } else {
+            playFailCounts.remove(timerObject.id)
+            isPlaying = true
+        }
+
         if (timerObject.vibrate) {
             val pattern = longArrayOf(0, 500, 500)
             vibrator.vibrate(pattern, 0)
         } else {
             vibrator.cancel()
         }
-        isPlaying = true
+    }
+
+    private fun tryPlay(uri: Uri): MediaPlayer? {
+        val player = MediaPlayer()
+        return try {
+            player.setOnErrorListener { _, what, extra ->
+                ringAudioFailed = true
+                Telemetry.event("timer_ring_error", mapOf("what" to what, "extra" to extra))
+                true
+            }
+            player.setDataSource(this, uri)
+            startAlarm(player)
+            player
+        } catch (e: Exception) {
+            Log.e("TimerService", "playing ringtone failed: $uri", e)
+            runCatching { player.release() }
+            null
+        }
     }
 
     private fun startAlarm(player: MediaPlayer) {
@@ -151,19 +195,17 @@ class TimerService : Service() {
     }
 
     /**
-     * Stops the audio and vibration
+     * Stops the audio and vibration. Never throws: a player left in an error
+     * state makes stop() throw, which would crash the process mid-ring.
      */
     private fun stopAudio() {
-        if (!isPlaying) return
-        isPlaying = false
-
-        if (mediaPlayer != null) {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-            mediaPlayer = null
+        mediaPlayer?.let { player ->
+            runCatching { player.stop() }
+            runCatching { player.release() }
         }
-
-        vibrator.cancel()
+        mediaPlayer = null
+        isPlaying = false
+        runCatching { vibrator.cancel() }
     }
 
     private fun acquireWakeLock() {
@@ -218,6 +260,10 @@ class TimerService : Service() {
         val rows = runCatching { runBlocking(Dispatchers.IO) { timerRepository.getAll() } }
             .getOrDefault(emptyList())
         reconcile(rows)
+        Telemetry.event(
+            "timer_service_create",
+            mapOf("objs" to timerObjects.size, "ringing" to timerObjects.count { it.ringing })
+        )
         scope.launch {
             timerRepository.getAllStream().collect { reconcile(it) }
         }
@@ -225,6 +271,14 @@ class TimerService : Service() {
 
     @RequiresApi(Build.VERSION_CODES.N)
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Telemetry.event(
+            "timer_service_start",
+            mapOf(
+                "action" to (intent?.action ?: "restart"),
+                "objs" to timerObjects.size,
+                "ringing" to timerObjects.count { it.ringing }
+            )
+        )
         if (intent?.action == ACTION_TIMER_EXPIRED) {
             val id = intent.getIntExtra(ID_EXTRA_KEY, 0)
             val obj = timerObjects.find { it.id == id }
@@ -232,7 +286,7 @@ class TimerService : Service() {
             if (obj == null) {
                 // started via startForegroundService: must go foreground before anything else
                 promoteToForeground(null)
-                Log.e("TimerService", "error D:D:D:DD:D:D:D:D:D:")
+                Telemetry.event("timer_expire_unknown", mapOf("id" to id, "objs" to timerObjects.size))
                 NotificationManagerCompat.from(this).cancel(id)
                 stopIfIdle()
                 return START_STICKY
@@ -241,13 +295,27 @@ class TimerService : Service() {
             if (!obj.ringing) {
                 // started via startForegroundService: must go foreground before anything else
                 promoteToForeground(obj)
-                expire(obj)
+                expire(obj, "alarm")
             } else {
                 // already ringing (restored in onCreate): foreground is the ringing
                 // notification posted by expire(), just drop the stale running one
                 NotificationManagerCompat.from(this).cancel(obj.id)
             }
 
+            return START_STICKY
+        }
+        if (intent?.action == ACTION_RING_CHECK) {
+            val ringing = timerObjects.firstOrNull { it.ringing }
+            if (ringing != null) {
+                // satisfy the startForegroundService contract without visual churn:
+                // re-post the ringing notification that already backs the FGS
+                foreground(finishedNotificationId(ringing), buildFinishedNotification(ringing))
+                verifyRingAudio("check")
+            } else {
+                promoteToForeground(null)
+                stopIfIdle()
+            }
+            updateRingCheck()
             return START_STICKY
         }
         if (intent?.action == ACTION_SYNC) {
@@ -271,8 +339,7 @@ class TimerService : Service() {
         }
         val scheduledObject = timer.asScheduledObject()
         scheduledObject.state.value = WatchState.RUNNING
-        startForeground(scheduledObject.id, getNotification(scheduledObject))
-        isForeground = true
+        foreground(scheduledObject.id, getNotification(scheduledObject))
         enqueueNew(scheduledObject)
         return START_STICKY
     }
@@ -290,8 +357,19 @@ class TimerService : Service() {
                 .setContentIntent(contentIntent)
                 .build()
         }
-        startForeground(id, notification)
-        isForeground = true
+        foreground(id, notification)
+    }
+
+    /** startForeground that records failures instead of crashing the service. */
+    private fun foreground(id: Int, notification: android.app.Notification) {
+        runCatching { startForeground(id, notification) }
+            .onFailure {
+                Telemetry.event(
+                    "timer_startfg_fail",
+                    mapOf("error" to it.javaClass.simpleName, "detail" to it.message?.take(150))
+                )
+            }
+            .onSuccess { isForeground = true }
     }
 
     private fun stopIfIdle() {
@@ -378,6 +456,30 @@ class TimerService : Service() {
                 }
             }
         }
+
+        // ring watchdog: while a timer rings, make sure audio is actually audible;
+        // a failed play() or a mid-ring player error must not leave a silent ring
+        if (timerObjects.any { it.ringing } && now - lastRingVerify >= RING_VERIFY_INTERVAL_MS) {
+            lastRingVerify = now
+            verifyRingAudio("tick")
+        }
+    }
+
+    /** Re-play the ring if it should be audible but isn't (failed play, player error). */
+    private fun verifyRingAudio(source: String) {
+        val ringingObj = timerObjects.firstOrNull { it.ringing } ?: return
+        val audible = !ringAudioFailed && runCatching { mediaPlayer?.isPlaying == true }.getOrDefault(false)
+        if (!audible) {
+            Telemetry.event(
+                "timer_ring_retry",
+                mapOf(
+                    "id" to ringingObj.id,
+                    "why" to if (ringAudioFailed) "error" else "not_playing",
+                    "src" to source
+                )
+            )
+            play(ringingObj)
+        }
     }
 
     fun enqueueNew(timerObject: TimerObject) {
@@ -444,7 +546,15 @@ class TimerService : Service() {
 
     /** The timer ran out: ring and show the finished notification. */
     @RequiresApi(Build.VERSION_CODES.N)
-    private fun expire(obj: TimerObject) {
+    private fun expire(obj: TimerObject, source: String) {
+        Telemetry.event(
+            "timer_expire",
+            mapOf(
+                "id" to obj.id,
+                "src" to source,
+                "lateMs" to (System.currentTimeMillis() - obj.endsAt).coerceAtLeast(0L)
+            )
+        )
         play(obj)
 
         val notificationManager = NotificationManagerCompat.from(this)
@@ -460,6 +570,10 @@ class TimerService : Service() {
 
         persist(obj)
         invokeChangeListener()
+
+        // keep a ring-check alarm armed while anything rings: if the process dies
+        // mid-ring, it restarts the service, which re-rings from the RINGING row
+        updateRingCheck()
     }
 
     /** Silence a ringing timer that is being restarted or re-armed. */
@@ -470,14 +584,14 @@ class TimerService : Service() {
         NotificationManagerCompat.from(this).cancel(finishedNotificationId(obj))
         // the cancelled notification was the foreground one while ringing
         demoteRingingForeground()
+        updateRingCheck()
     }
 
     /** Ringing ended: re-attach the foreground notification to a live timer (if any). */
     private fun demoteRingingForeground() {
         if (timerObjects.any { it.ringing }) return
         val active = timerObjects.firstOrNull() ?: return
-        startForeground(active.id, getNotification(active))
-        isForeground = true
+        foreground(active.id, getNotification(active))
     }
 
     private fun updateNotification(timerObject: TimerObject) {
@@ -504,6 +618,7 @@ class TimerService : Service() {
         val notificationManager = NotificationManagerCompat.from(this)
         notificationManager.cancel(timerObject.id)
         notificationManager.cancel(finishedNotificationId(timerObject))
+        updateRingCheck()
 
         if (timerObjects.isEmpty()) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -518,7 +633,7 @@ class TimerService : Service() {
     private fun finishedNotificationId(timerObject: TimerObject) =
         (Integer.MAX_VALUE / 3) + timerObject.id * 10
 
-    private fun showFinishedNotification(timerObject: TimerObject) {
+    private fun buildFinishedNotification(timerObject: TimerObject): android.app.Notification {
         val notificationChannelId = NotificationHelper.TIMER_FINISHED_CHANNEL
         val finishedNotificationId = finishedNotificationId(timerObject)
 
@@ -579,12 +694,25 @@ class TimerService : Service() {
             .build().apply {
                 flags = flags or NotificationCompat.FLAG_INSISTENT
             }
+        return notification
+    }
 
+    private fun showFinishedNotification(timerObject: TimerObject) {
         // The ringing notification IS the foreground notification: a cached process
         // is frozen/killed by Android within seconds, silencing the ring until the
         // app is reopened. FGS notifications show without POST_NOTIFICATIONS on 13+.
-        startForeground(finishedNotificationId, notification)
-        isForeground = true
+        foreground(finishedNotificationId(timerObject), buildFinishedNotification(timerObject))
+    }
+
+    /* ======================= ring-check alarm ======================= */
+
+    /**
+     * While any timer rings, keep an alarm-clock alarm armed [RING_CHECK_INTERVAL_MS] out.
+     * If this process dies mid-ring (LMK, freezer, crash), the alarm restarts the
+     * service and the RINGING row re-rings after restore. No-ops cancel the alarm.
+     */
+    private fun updateRingCheck() {
+        if (timerObjects.any { it.ringing }) scheduleRingCheck(this) else cancelRingCheck(this)
     }
 
     private fun pauseResumeAction(timerObject: TimerObject): NotificationCompat.Action {
@@ -744,7 +872,7 @@ class TimerService : Service() {
         timerObjects.add(obj)
         when {
             row.state == TimerStates.PAUSED -> updateNotification(obj)
-            endsAt <= now -> expire(obj)
+            endsAt <= now -> expire(obj, "restore")
             else -> {
                 scheduleAlarm(obj)
                 acquireWakeLock()
@@ -768,7 +896,7 @@ class TimerService : Service() {
                     (obj.endsAt - now).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
                 cancelAlarm(obj)
                 if (obj.endsAt <= now) {
-                    expire(obj)
+                    expire(obj, "restore")
                     return
                 }
                 scheduleAlarm(obj)
@@ -785,7 +913,7 @@ class TimerService : Service() {
 
             TimerStates.RINGING -> {
                 // only this phone rings its timers; a remote "ringing" just means it ran out
-                if (!obj.ringing && obj.endsAt <= now) expire(obj)
+                if (!obj.ringing && obj.endsAt <= now) expire(obj, "apply_row")
             }
         }
         updateNotification(obj)
@@ -793,6 +921,17 @@ class TimerService : Service() {
 
     override fun onDestroy() {
         isAlive = false
+        Telemetry.event(
+            "timer_service_destroy",
+            mapOf(
+                "upMs" to (System.currentTimeMillis() - createdAt),
+                "objs" to timerObjects.size,
+                "ringing" to timerObjects.count { it.ringing },
+                "playing" to isPlaying
+            )
+        )
+        // deliberately do NOT cancel the ring-check alarm: it must survive this
+        // process so a death mid-ring is followed by a re-ring
         scope.cancel()
         releaseWakeLock()
         runCatching {
@@ -823,6 +962,17 @@ class TimerService : Service() {
         /** Started by sync / the kicker to (re)attach to persisted timers. */
         const val ACTION_SYNC = "com.bnyro.clock.TIMER_SYNC"
 
+        /** Periodic "is the ring actually ringing" self-check (see [updateRingCheck]). */
+        const val ACTION_RING_CHECK = "com.bnyro.clock.TIMER_RING_CHECK"
+
+        /** How often the in-service audio watchdog verifies the ring. */
+        private const val RING_VERIFY_INTERVAL_MS = 5_000L
+
+        /** Ring-check alarm cadence; bounds dead-process ring silence. */
+        private const val RING_CHECK_INTERVAL_MS = 60_000L
+
+        private const val RING_CHECK_REQUEST_CODE = 71_005
+
         /** A running timer that ended longer ago than this is "missed", not rung. */
         const val MISSED_GRACE_MS = 60_000L
 
@@ -840,6 +990,48 @@ class TimerService : Service() {
                 putExtra(ID_EXTRA_KEY, localId)
                 action = ACTION_TIMER_EXPIRED
             }
+
+        private fun ringCheckIntent(context: Context) =
+            Intent(context, TimerAlarmReceiver::class.java).setAction(ACTION_RING_CHECK)
+
+        /** Arm the periodic ring self-check while a timer rings (see [updateRingCheck]). */
+        @SuppressLint("ScheduleExactAlarm")
+        fun scheduleRingCheck(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                RING_CHECK_REQUEST_CODE,
+                ringCheckIntent(context),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            try {
+                // setAlarmClock fires through Doze without SCHEDULE_EXACT_ALARM and its
+                // broadcast may start a foreground service from the background
+                alarmManager.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(
+                        System.currentTimeMillis() + RING_CHECK_INTERVAL_MS,
+                        null
+                    ),
+                    pendingIntent
+                )
+            } catch (e: SecurityException) {
+                Log.e("TimerService", "scheduling ring check failed", e)
+            }
+        }
+
+        fun cancelRingCheck(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                RING_CHECK_REQUEST_CODE,
+                ringCheckIntent(context),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            pendingIntent?.let {
+                alarmManager.cancel(it)
+                it.cancel()
+            }
+        }
 
         /** Schedule the ring of timer [localId] at local wall-clock [endsAt]. */
         @SuppressLint("ScheduleExactAlarm")

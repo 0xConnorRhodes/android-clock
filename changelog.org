@@ -1,5 +1,31 @@
 #+title: clock changelog
 
+* clock: timer ring self-heals + ring telemetry (silent until app opened)
+<2026-10-12 Mon>
+
+An API-set 5-min timer expired on time (Room row went RINGING 0.2 s after
+endsAt) but never sounded; the ring only started when the notification was
+tapped ~42 s later, because the process had died mid-ring despite the
+ringing FGS notification (same "resumes when app opens" signature as
+2026-09-30, new cause - nothing in telemetry says what killed it).
+Timers are now self-healing on three levels: (1) an in-service watchdog
+re-plays the ring every 5 s if the MediaPlayer isn't actually playing
+(failed play, mid-ring player error); (2) while any timer rings, a 60 s
+=setAlarmClock= ring-check alarm stays armed and survives process death -
+when it fires it restarts TimerService, which re-rings from the RINGING
+Room row within its 10-min restore grace (setAlarmClock needs no exact-
+alarm permission and may start an FGS from the background); (3) play()
+falls back to the default alarm sound when a synced ringtone URI doesn't
+resolve, and stopAudio() no longer crashes on an errored player (its
+uncaught IllegalStateException could kill the process mid-ring). The
+ring-check alarm is cancelled whenever nothing rings, and BootReceiver now
+starts TimerService after boot so running/ringing timers resume. New
+telemetry events: =timer_alarm=, =timer_ring_check=, =timer_expire=
+(id/src/lateMs), =timer_expire_unknown=, =timer_ring_play_fail=,
+=timer_ring_error=, =timer_ring_retry=, =timer_startfg_fail=,
+=timer_service_create/start/destroy= - the next silent ring will name its
+cause. Needs a build.
+
 * clock: ack push-applied docs (sync status stuck pending)
 <2026-10-01 Thu>
 
