@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
@@ -72,6 +73,13 @@ class TimerService : Service() {
     private val vibrator: Vibrator by lazy {
         getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
     }
+    private val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+
+    /** [android.media.AudioFocusRequest] held while the ring plays (API 26+). */
+    private var ringFocusRequest: android.media.AudioFocusRequest? = null
+
+    /** When the current ring episode (re)started; drives the periodic ring restart. */
+    private var lastRingStart = 0L
 
     private lateinit var contentIntent: PendingIntent
 
@@ -110,6 +118,9 @@ class TimerService : Service() {
             val obj = timerObjects.find { it.id == id } ?: return
             when (intent.getStringExtra(ACTION_EXTRA_KEY)) {
                 ACTION_STOP -> {
+                    // who stopped a ringing timer is the #1 open question in ring-death
+                    // forensics; the user may not have touched anything
+                    if (obj.ringing) Telemetry.event("timer_stop_broadcast", mapOf("id" to id))
                     stop(obj, cancelled = true)
                 }
 
@@ -130,6 +141,8 @@ class TimerService : Service() {
 
     private fun play(timerObject: TimerObject) {
         stopAudio()
+        requestRingFocus()
+        lastRingStart = System.currentTimeMillis()
         val fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
         val primary = timerObject.ringtone ?: fallback
 
@@ -198,6 +211,36 @@ class TimerService : Service() {
      * Stops the audio and vibration. Never throws: a player left in an error
      * state makes stop() throw, which would crash the process mid-ring.
      */
+    /**
+     * Alarm audio must hold audio focus: without it, OEM audio policy can duck or
+     * mute an unfocused alarm player mid-ring (seen as a ring that goes silent
+     * while the MediaPlayer still reports isPlaying).
+     */
+    private fun requestRingFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val request = android.media.AudioFocusRequest.Builder(
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            ).setAudioAttributes(NotificationHelper.audioAttributes).build()
+            audioManager.requestAudioFocus(request)
+            ringFocusRequest = request
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(
+                null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            )
+        }
+    }
+
+    private fun abandonRingFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ringFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(null)
+        }
+        ringFocusRequest = null
+    }
+
     private fun stopAudio() {
         mediaPlayer?.let { player ->
             runCatching { player.stop() }
@@ -205,6 +248,7 @@ class TimerService : Service() {
         }
         mediaPlayer = null
         isPlaying = false
+        abandonRingFocus()
         runCatching { vibrator.cancel() }
     }
 
@@ -252,7 +296,7 @@ class TimerService : Service() {
             }, 0, UPDATE_DELAY.toLong()
         )
         ContextCompat.registerReceiver(
-            this, receiver, IntentFilter(UPDATE_STATE_ACTION), ContextCompat.RECEIVER_EXPORTED
+            this, receiver, IntentFilter(UPDATE_STATE_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED
         )
 
         // restore persisted timers synchronously (an ACTION_TIMER_EXPIRED start needs them
@@ -465,9 +509,20 @@ class TimerService : Service() {
         }
     }
 
-    /** Re-play the ring if it should be audible but isn't (failed play, player error). */
+    /**
+     * Re-play the ring if it should be audible but isn't (failed play, player error), and
+     * restart the ring from scratch on a fixed cycle: an OEM audio policy can leave the
+     * player "playing" but inaudible with no error callback, and a fresh player re-asserts
+     * routing, volume and focus, bounding any silent stretch to one cycle.
+     */
     private fun verifyRingAudio(source: String) {
         val ringingObj = timerObjects.firstOrNull { it.ringing } ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastRingStart >= RING_RESTART_INTERVAL_MS) {
+            Telemetry.event("timer_ring_cycle", mapOf("id" to ringingObj.id, "src" to source))
+            play(ringingObj)
+            return
+        }
         val audible = !ringAudioFailed && runCatching { mediaPlayer?.isPlaying == true }.getOrDefault(false)
         if (!audible) {
             Telemetry.event(
@@ -630,14 +685,18 @@ class TimerService : Service() {
         }
     }
 
-    private fun finishedNotificationId(timerObject: TimerObject) =
-        (Integer.MAX_VALUE / 3) + timerObject.id * 10
+    private fun finishedNotificationId(timerObject: TimerObject): Int {
+        // server-originated timer ids reach 0x0fffffff; *10 plus the offset overflows
+        // Int into a negative notification id, which the OS treats as out of contract
+        // (and OEM notification management mishandles). Masked to stay positive+stable.
+        return ((Integer.MAX_VALUE / 3) + timerObject.id * 10) and Int.MAX_VALUE
+    }
 
     private fun buildFinishedNotification(timerObject: TimerObject): android.app.Notification {
         val notificationChannelId = NotificationHelper.TIMER_FINISHED_CHANNEL
         val finishedNotificationId = finishedNotificationId(timerObject)
 
-        val stopIntent = Intent(UPDATE_STATE_ACTION).apply {
+        val stopIntent = Intent(UPDATE_STATE_ACTION).setPackage(packageName).apply {
             putExtra(ACTION_EXTRA_KEY, ACTION_STOP)
             putExtra(ID_EXTRA_KEY, timerObject.id)
         }
@@ -651,7 +710,7 @@ class TimerService : Service() {
             null, getString(R.string.stop), stopPendingIntent
         ).build()
 
-        val restartIntent = Intent(UPDATE_STATE_ACTION).apply {
+        val restartIntent = Intent(UPDATE_STATE_ACTION).setPackage(packageName).apply {
             putExtra(ACTION_EXTRA_KEY, TIMER_RESTART)
             putExtra(ID_EXTRA_KEY, timerObject.id)
         }
@@ -667,14 +726,6 @@ class TimerService : Service() {
 
         cancelAlarm(timerObject)
 
-        val deleteIntent = Intent(UPDATE_STATE_ACTION).apply {
-            putExtra(ACTION_EXTRA_KEY, ACTION_STOP)
-            putExtra(ID_EXTRA_KEY, timerObject.id)
-        }
-        val deletePendingIntent = PendingIntent.getBroadcast(
-            this, finishedNotificationId + 1, deleteIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val notification = NotificationCompat.Builder(this, notificationChannelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setSilent(true)
@@ -686,7 +737,9 @@ class TimerService : Service() {
             .setContentIntent(contentIntent)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setDeleteIntent(deletePendingIntent)
+            // deliberately NO delete intent: it fires on any system/OEM-initiated
+            // removal too, and a removed notification must never silence a ring.
+            // The ring ends only on the Stop/Restart actions or the in-app UI.
             .setOngoing(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(stopAction)
@@ -724,7 +777,8 @@ class TimerService : Service() {
     private fun getAction(
         @StringRes stringRes: Int, action: String, requestCode: Int, objectId: Int
     ): NotificationCompat.Action {
-        val intent = Intent(UPDATE_STATE_ACTION).putExtra(ACTION_EXTRA_KEY, action)
+        val intent = Intent(UPDATE_STATE_ACTION).setPackage(packageName)
+            .putExtra(ACTION_EXTRA_KEY, action)
             .putExtra(ID_EXTRA_KEY, objectId)
         val pendingIntent = PendingIntent.getBroadcast(
             this,
@@ -967,6 +1021,10 @@ class TimerService : Service() {
 
         /** How often the in-service audio watchdog verifies the ring. */
         private const val RING_VERIFY_INTERVAL_MS = 5_000L
+
+        /** Rebuild the ring player from scratch at least this often while ringing:
+         *  heals a player that is playing-but-inaudible (no error callback). */
+        private const val RING_RESTART_INTERVAL_MS = 30_000L
 
         /** Ring-check alarm cadence; bounds dead-process ring silence. */
         private const val RING_CHECK_INTERVAL_MS = 60_000L

@@ -108,7 +108,7 @@ class StopwatchService : Service() {
             this,
             receiver,
             IntentFilter(STOPWATCH_INTENT_ACTION),
-            ContextCompat.RECEIVER_EXPORTED
+            ContextCompat.RECEIVER_NOT_EXPORTED
         )
 
         // restore a stopwatch that was running before the process died, then follow sync
@@ -334,7 +334,7 @@ class StopwatchService : Service() {
             null,
             title,
             getPendingIntent(
-                Intent(STOPWATCH_INTENT_ACTION).putExtra(
+                Intent(STOPWATCH_INTENT_ACTION).setPackage(packageName).putExtra(
                     ACTION_EXTRA_KEY,
                     action
                 ), requestCode

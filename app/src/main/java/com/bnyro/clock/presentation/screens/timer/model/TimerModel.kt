@@ -103,7 +103,7 @@ class TimerModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun pauseResumeTimer(context: Context, index: Int) {
-        val pauseResumeIntent = Intent(TimerService.UPDATE_STATE_ACTION)
+        val pauseResumeIntent = Intent(TimerService.UPDATE_STATE_ACTION).setPackage(context.packageName)
             .putExtra(
                 TimerService.ID_EXTRA_KEY,
                 index
@@ -116,7 +116,7 @@ class TimerModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopTimer(context: Context, index: Int) {
-        val stopIntent = Intent(TimerService.UPDATE_STATE_ACTION)
+        val stopIntent = Intent(TimerService.UPDATE_STATE_ACTION).setPackage(context.packageName)
             .putExtra(
                 TimerService.ID_EXTRA_KEY,
                 index
@@ -129,7 +129,7 @@ class TimerModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restartTimer(context: Context, index: Int) {
-        val restartIntent = Intent(TimerService.UPDATE_STATE_ACTION)
+        val restartIntent = Intent(TimerService.UPDATE_STATE_ACTION).setPackage(context.packageName)
             .putExtra(
                 TimerService.ID_EXTRA_KEY,
                 index

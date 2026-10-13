@@ -9,6 +9,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
@@ -56,6 +58,12 @@ class AlarmService : Service() {
     private var mediaPlayer: MediaPlayer? = null
     private var currentAlarm: Alarm? = null
 
+    private val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+
+    /** Held while the alarm rings: without focus, OEM audio policy can duck or
+     *  mute an unfocused alarm player mid-ring. */
+    private var ringFocusRequest: AudioFocusRequest? = null
+
     // sync: stop ringing when another device (ntfy action / API) dismisses or snoozes this occurrence
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var occurrenceWatch: Job? = null
@@ -100,7 +108,7 @@ class AlarmService : Service() {
             this,
             alarmActionReceiver,
             IntentFilter(ALARM_INTENT_ACTION),
-            ContextCompat.RECEIVER_EXPORTED
+            ContextCompat.RECEIVER_NOT_EXPORTED
         )
         super.onCreate()
     }
@@ -224,6 +232,7 @@ class AlarmService : Service() {
     private fun play(alarm: Alarm) {
         // stop() checks to see if we are already playing.
         stop()
+        requestRingFocus()
         if (alarm.soundEnabled) {
             val alert: Uri? = alarm.soundUri?.toUri() ?: RingtoneManager.getDefaultUri(
                 RingtoneManager.TYPE_ALARM
@@ -253,6 +262,32 @@ class AlarmService : Service() {
         isPlaying = true
     }
 
+    /** See [TimerService]'s equivalent: alarm audio must hold focus. */
+    private fun requestRingFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(NotificationHelper.audioAttributes)
+                .build()
+            audioManager.requestAudioFocus(request)
+            ringFocusRequest = request
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(
+                null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            )
+        }
+    }
+
+    private fun abandonRingFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ringFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(null)
+        }
+        ringFocusRequest = null
+    }
+
     private fun startAlarm(player: MediaPlayer) {
         player.isLooping = true
         player.setAudioAttributes(NotificationHelper.audioAttributes)
@@ -266,6 +301,7 @@ class AlarmService : Service() {
      * Stops alarm
      */
     fun stop() {
+        abandonRingFocus()
         if (!isPlaying) return
         isPlaying = false
 
@@ -318,11 +354,8 @@ class AlarmService : Service() {
             }
         )
 
-        val dismissAlarmIntent = Intent(ALARM_INTENT_ACTION)
+        val dismissIntent = Intent(ALARM_INTENT_ACTION).setPackage(packageName)
             .putExtra(ACTION_EXTRA_KEY, DISMISS_ACTION)
-        val onDeleteIntent = getPendingIntent(dismissAlarmIntent, 1)
-
-        val dismissIntent = Intent(ALARM_INTENT_ACTION).putExtra(ACTION_EXTRA_KEY, DISMISS_ACTION)
         val dismissAction = NotificationCompat.Action.Builder(
             null,
             getString(R.string.dismiss),
@@ -347,13 +380,13 @@ class AlarmService : Service() {
                     )
                 } ?: context.getString(R.string.ringing_alarm, formattedTime)
             )
-            setAutoCancel(true)
+            setAutoCancel(false)
             priority = NotificationCompat.PRIORITY_MAX
             foregroundServiceBehavior = FOREGROUND_SERVICE_IMMEDIATE
             setCategory(NotificationCompat.CATEGORY_ALARM)
             setFullScreenIntent(pendingIntent, true)
             if (alarm.snoozeEnabled) {
-                val snoozeIntent = Intent(ALARM_INTENT_ACTION)
+                val snoozeIntent = Intent(ALARM_INTENT_ACTION).setPackage(packageName)
                     .putExtra(ACTION_EXTRA_KEY, SNOOZE_ACTION)
                 addAction(
                     NotificationCompat.Action.Builder(
@@ -364,8 +397,11 @@ class AlarmService : Service() {
                 )
             }
             addAction(dismissAction.build())
-            setDeleteIntent(onDeleteIntent)
-            setOngoing(false)
+            // deliberately NO delete intent and not dismissable by swipe: the delete
+            // intent fires on system/OEM-initiated removals too, and a removed
+            // notification must never silence an alarm ring. Dismiss/Snooze actions
+            // and the full-screen activity are the only ways to end the ring.
+            setOngoing(true)
         }.build()
     }
 

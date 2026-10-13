@@ -1,5 +1,41 @@
 #+title: clock changelog
 
+* clock: ring can no longer be silenced by notification removal / stray broadcasts
+<2026-10-13 Tue>
+
+Third ring-death incident, and this time telemetry caught the killer: an
+API-set timer expired on time (lateMs 42), the service stayed foreground,
+the MediaPlayer reported playing the whole time - yet 18.5 s into the ring
+an =ACTION_STOP= broadcast arrived, stopped and tombstoned the timer, and
+the service self-destructed (=timer_service_destroy objs=0=; tombstone
+pushed from the phone, server only logged it). The user touched nothing.
+The ringing notification's =setDeleteIntent= was wired to =ACTION_STOP=: a
+delete intent fires on *any* notification removal, including OEM/system-
+initiated ones (OnePlus notification management), so anything that cleared
+the notification killed the ring. The receiver was also =RECEIVER_EXPORTED=
+with an implicit action, i.e. any app could stop/silence timers. Fixes:
+
+- ringing notifications (timer + alarm) no longer set a delete intent; the
+  alarm one is now =setOngoing(true)= / not auto-cancel - a notification
+  removal can never end a ring; Stop/Restart (timer), Dismiss/Snooze
+  (alarm) and the full-screen activity are the only dismissal paths
+- all in-app action receivers re-registered =RECEIVER_NOT_EXPORTED= and
+  every sender (UI models + notification PendingIntents) is now explicit
+  (=setPackage=) - same-app PendingIntents still deliver
+- both services now request =AUDIOFOCUS_GAIN_TRANSIENT= for
+  =USAGE_ALARM= while ringing (AOSP DeskClock behavior): an unfocused
+  alarm player can be ducked/muted by OEM audio policy - the likely cause
+  of the ring going silent ~1 s in while =isPlaying= stayed true
+- ring watchdog additionally rebuilds the player from scratch every 30 s
+  (=timer_ring_cycle=) so a playing-but-inaudible player heals within one
+  cycle
+- =finishedNotificationId= overflowed Int for server-originated timer ids
+  (id 153660706 → notification id -2042532354); masked to stay positive
+- new telemetry: =timer_stop_broadcast= (a ringing timer stopped via
+  broadcast - the forensic gap this incident exposed), =timer_ring_cycle=
+
+See =learnings/timer-ring-killed-by-stop-broadcast.md=. Needs a build.
+
 * clock: API-set timers never arrived (cancelled sync advanced the cursor)
 <2026-10-12 Sun>
 

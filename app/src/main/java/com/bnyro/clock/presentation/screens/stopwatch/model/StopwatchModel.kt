@@ -27,7 +27,7 @@ class StopwatchModel : ViewModel() {
         ContextCompat.startForegroundService(context, intent)
 
         rememberedTimeStamps.clear()
-        val startIntent = Intent(StopwatchService.STOPWATCH_INTENT_ACTION).putExtra(
+        val startIntent = Intent(StopwatchService.STOPWATCH_INTENT_ACTION).setPackage(context.packageName).putExtra(
             StopwatchService.ACTION_EXTRA_KEY,
             StopwatchService.ACTION_START
         )
@@ -43,7 +43,7 @@ class StopwatchModel : ViewModel() {
             rememberedTimeStamps.add(Pair(overallTime, overallTime))
         }
         // laps live in the (synced) stopwatch row; the service echoes them back via setLaps
-        val lapIntent = Intent(StopwatchService.STOPWATCH_INTENT_ACTION).putExtra(
+        val lapIntent = Intent(StopwatchService.STOPWATCH_INTENT_ACTION).setPackage(context.packageName).putExtra(
             StopwatchService.ACTION_EXTRA_KEY,
             StopwatchService.ACTION_LAP
         )
@@ -65,7 +65,7 @@ class StopwatchModel : ViewModel() {
         when (state) {
             WatchState.IDLE -> startStopwatch(context)
             else -> {
-                val pauseResumeIntent = Intent(StopwatchService.STOPWATCH_INTENT_ACTION).putExtra(
+                val pauseResumeIntent = Intent(StopwatchService.STOPWATCH_INTENT_ACTION).setPackage(context.packageName).putExtra(
                     StopwatchService.ACTION_EXTRA_KEY,
                     StopwatchService.ACTION_PAUSE_RESUME
                 )
@@ -75,7 +75,7 @@ class StopwatchModel : ViewModel() {
     }
 
     fun stopStopwatch(context: Context) {
-        val stopIntent = Intent(StopwatchService.STOPWATCH_INTENT_ACTION).putExtra(
+        val stopIntent = Intent(StopwatchService.STOPWATCH_INTENT_ACTION).setPackage(context.packageName).putExtra(
             StopwatchService.ACTION_EXTRA_KEY,
             StopwatchService.ACTION_STOP
         )
