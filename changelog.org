@@ -1,5 +1,16 @@
 #+title: clock changelog
 
+* clock: release v16, fix non-null audio attributes for audio-focus requests
+<2026-10-12 Mon>
+
+Release build broke: =NotificationHelper.audioAttributes= was typed
+=AudioAttributes?= but =AudioFocusRequest.Builder.setAudioAttributes= (and
+=MediaPlayer.setAudioAttributes=) require non-null, so =AlarmService= and
+=TimerService= =requestRingFocus()= failed to compile. The property is built
+inline from a builder that never returns null, so it is now declared
+non-null =AudioAttributes=. Shipped =clock v16.apk= (free debug variant) to
+the phone sync folder.
+
 * clock: ring can no longer be silenced by notification removal / stray broadcasts
 <2026-10-13 Tue>
 
