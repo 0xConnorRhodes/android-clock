@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Shared helpers for android-e2e scenario scripts (scripts/android-e2e/<app>/*.sh).
+#
+# The android-e2e harness sets ANDROID_SERIAL and E2E_OUT before running a
+# scenario; source this file from your scenario to get the helpers:
+#
+#   . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+#
+# Deterministic checks only - the dump (uiautomator XML) owns "is X on
+# screen"; screenshots + the optional --vision pass own "does it look right".
+set -euo pipefail
+
+: "${ANDROID_SERIAL:?must be set by android-e2e}"
+: "${E2E_OUT:?must be set by android-e2e}"
+E2E_PKG="${E2E_PKG:-}"
+
+adb_e() { adb -s "$ANDROID_SERIAL" "$@"; }
+
+# Raw UI XML on stdout. Dumps to a file on the device first: uiautomator's
+# "dumped to:" status line would otherwise pollute /dev/tty output.
+e2e_dump() {
+    local out
+    if ! out=$(adb_e shell "uiautomator dump /sdcard/e2e_dump.xml >/dev/null 2>&1 && cat /sdcard/e2e_dump.xml"); then
+        echo "e2e: uiautomator dump failed" >&2
+        return 1
+    fi
+    printf '%s' "$out"
+}
+
+# Substring match against every text/content-desc attribute value on screen.
+e2e_text_on_screen() { # SUBSTRING
+    e2e_dump | grep -oE '(text|content-desc)="[^"]*"' | cut -d'"' -f2 | grep -qF "$1"
+}
+
+# Wait until a node whose text or content-desc contains SUBSTRING shows up.
+e2e_wait_text() { # SUBSTRING [TIMEOUT_S]
+    local text="$1" timeout="${2:-20}" waited=0
+    while true; do
+        if e2e_text_on_screen "$text"; then return 0; fi
+        if [ "$waited" -ge "$timeout" ]; then
+            echo "e2e: timed out after ${timeout}s waiting for text: $text" >&2
+            e2e_dump | head -c 4000 >&2 || true
+            return 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+e2e_assert_text() { # SUBSTRING - immediate check, no polling
+    e2e_text_on_screen "$1" || {
+        echo "e2e: assertion failed, text not on screen: $1" >&2
+        return 1
+    }
+}
+
+# Center of the node with text/content-desc == TARGET, printed as "x y".
+e2e_node_center() { # TARGET
+    e2e_dump | E2E_TARGET="$1" python3 -c '
+import os, re, sys
+xml = sys.stdin.read()
+target = os.environ["E2E_TARGET"]
+for node in re.finditer(r"<node [^>]*>", xml):
+    tag = node.group(0)
+    tm = re.search(r"text=\"([^\"]*)\"", tag)
+    dm = re.search(r"content-desc=\"([^\"]*)\"", tag)
+    if target not in (tm and tm.group(1), dm and dm.group(1)):
+        continue
+    bm = re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", tag)
+    if not bm:
+        continue
+    x1, y1, x2, y2 = map(int, bm.groups())
+    print((x1 + x2) // 2, (y1 + y2) // 2)
+    sys.exit(0)
+sys.exit(f"node not found: {target}")
+'
+}
+
+e2e_tap_text() { # TEXT - tap the center of the matching node
+    local center
+    center=$(e2e_node_center "$1")
+    adb_e shell input tap $center
+}
+
+e2e_launch() { # component (pkg/.Activity) or bare package
+    if [[ "$1" == */* ]]; then
+        adb_e shell am start -n "$1" >/dev/null
+    else
+        adb_e shell monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null
+    fi
+}
+
+e2e_screenshot() { # NAME - PNG into $E2E_OUT
+    adb_e exec-out screencap -p > "$E2E_OUT/$1.png"
+}
