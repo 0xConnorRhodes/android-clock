@@ -18,13 +18,25 @@ adb_e() { adb -s "$ANDROID_SERIAL" "$@"; }
 
 # Raw UI XML on stdout. Dumps to a file on the device first: uiautomator's
 # "dumped to:" status line would otherwise pollute /dev/tty output.
+# The old file is removed BEFORE dumping and the result retried: a focused
+# text field's blinking cursor (and other periodic accessibility events) can
+# keep uiautomator from reaching an idle state - on such a failure the old
+# file would be cat'd back as seemingly-fresh stale XML (the source of
+# phantom "node not found" / "still on screen" failures).
 e2e_dump() {
-    local out
-    if ! out=$(adb_e shell "uiautomator dump /sdcard/e2e_dump.xml >/dev/null 2>&1 && cat /sdcard/e2e_dump.xml"); then
-        echo "e2e: uiautomator dump failed" >&2
-        return 1
-    fi
-    printf '%s' "$out"
+    local out i
+    for i in 1 2 3; do
+        adb_e shell "rm -f /sdcard/e2e_dump.xml" >/dev/null 2>&1
+        if out=$(adb_e shell "uiautomator dump /sdcard/e2e_dump.xml >/dev/null 2>&1; [ -f /sdcard/e2e_dump.xml ] && cat /sdcard/e2e_dump.xml"); then
+            if [ -n "$out" ]; then
+                printf '%s' "$out"
+                return 0
+            fi
+        fi
+        sleep 0.5
+    done
+    echo "e2e: uiautomator dump failed" >&2
+    return 1
 }
 
 # Substring match against every text/content-desc attribute value on screen.
