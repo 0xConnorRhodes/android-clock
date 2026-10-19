@@ -118,9 +118,24 @@ class TimerService : Service() {
             val obj = timerObjects.find { it.id == id } ?: return
             when (intent.getStringExtra(ACTION_EXTRA_KEY)) {
                 ACTION_STOP -> {
-                    // who stopped a ringing timer is the #1 open question in ring-death
-                    // forensics; the user may not have touched anything
-                    if (obj.ringing) Telemetry.event("timer_stop_broadcast", mapOf("id" to id))
+                    // who stopped a timer is the #1 open question in ring-death forensics;
+                    // the user may not have touched anything. A stop of a RUNNING timer
+                    // (e.g. 14 s before expiry) looks identical to a failed ring in every
+                    // other signal, so log every stop with its state and remaining time.
+                    Telemetry.event(
+                        "timer_stop_broadcast",
+                        mapOf(
+                            "id" to id,
+                            "state" to if (obj.ringing) "ringing" else obj.state.value.name.lowercase(),
+                            "remainingMs" to (
+                                if (obj.state.value == WatchState.PAUSED) {
+                                    obj.currentPosition.value.toLong()
+                                } else {
+                                    obj.endsAt - System.currentTimeMillis()
+                                }
+                                )
+                        )
+                    )
                     stop(obj, cancelled = true)
                 }
 
@@ -201,10 +216,11 @@ class TimerService : Service() {
     private fun startAlarm(player: MediaPlayer) {
         player.isLooping = true
         player.setAudioAttributes(NotificationHelper.audioAttributes)
-        // force the timer sound to the phone speaker, never Bluetooth
-        AudioDeviceHelper.routeToSpeaker(this, player)
         player.prepare()
-        player.start()
+        // force the timer sound to the phone speaker, never headphones/Bluetooth:
+        // start muted and only become audible once routed to the speaker, so a
+        // platform mis-route can never blast connected headphones even briefly
+        AudioDeviceHelper.startOnSpeaker(this, player, "timer")
     }
 
     /**
@@ -221,7 +237,12 @@ class TimerService : Service() {
             val request = android.media.AudioFocusRequest.Builder(
                 AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
             ).setAudioAttributes(NotificationHelper.audioAttributes).build()
-            audioManager.requestAudioFocus(request)
+            val result = audioManager.requestAudioFocus(request)
+            if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                // focus is what pauses headphone media for the ring; losing it
+                // silently would look exactly like "the ring never happened"
+                Telemetry.event("timer_ring_focus", mapOf("result" to result))
+            }
             ringFocusRequest = request
         } else {
             @Suppress("DEPRECATION")
@@ -1105,7 +1126,14 @@ class TimerService : Service() {
             try {
                 alarmManager.setAlarmClock(alarmInfo, pendingIntent)
             } catch (e: SecurityException) {
+                // without SCHEDULE_EXACT_ALARM the timer is set but can never
+                // ring - that must not be silent (seen on the e2e emulator:
+                // every timer died exactly here with no other signal)
                 Log.e("TimerService", "timer error!", e)
+                Telemetry.event(
+                    "timer_schedule_fail",
+                    mapOf("error" to e.javaClass.simpleName, "detail" to e.message?.take(150))
+                )
             }
         }
 

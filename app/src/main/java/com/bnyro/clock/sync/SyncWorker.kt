@@ -54,8 +54,13 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
         private const val PERIODIC = "clock-sync-periodic"
         private const val DEBOUNCE_MS = 1_000L
 
-        /** Debounced sync after a local change (or immediate for a push / app open). */
+        /** Debounced sync after a local change (or immediate for a push / app open).
+         *
+         * Debug builds (emulator e2e) never sync: their local timers must not
+         * reach the real clock-state, ring other devices via ntfy fan-out, or
+         * register emulator push endpoints. */
         fun request(context: Context, expedited: Boolean = false) {
+            if (BuildConfig.DEBUG) return
             val wm = WorkManager.getInstance(context)
             // note: WorkRequest.Builder throws "Expedited jobs cannot be delayed" if a request
             // is both expedited and delayed, so expedited here just skips the debounce delay

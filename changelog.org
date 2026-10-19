@@ -1,5 +1,43 @@
 #+title: clock changelog
 
+* clock: ring can never blast headphones; stop-of-running-timer forensics; v17
+<2026-10-19 Sun>
+
+Incident (2026-10-18 ~00:02Z): a 10-min timer set from the app never rang -
+no =timer_expire=, nothing. Server cross-reference showed the timer row
+tombstoned from the *phone* at 00:02:44.173, 13.8 s *before* its expiry
+(=endsAt= 00:02:57.944): an =ACTION_STOP= broadcast arrived while the timer
+was still RUNNING (notification Stop button / in-app stop), which deletes
+the timer and cancels the expiry alarm. With no ring there was also no audio
+focus, so headphone media (YouTube) kept playing - matching the user's
+report exactly. A stop of a RUNNING timer was invisible in telemetry (the
+event only logged when ringing), making it indistinguishable from a failed
+ring. Fixes and hardening, shipped as =clock v17.apk=:
+
+- =timer_stop_broadcast= now logs *every* stop with state (running/ringing/paused)
+  and remaining time - the incident's signature is now =state=running,
+  remainingMs>0=.
+- =AudioDeviceHelper.startOnSpeaker= (timer, alarm, previews): the ring
+  player starts *muted* and only ramps up once =routedDevice= reports the
+  built-in speaker (re-asserting the pin while mis-routed, staying muted if
+  the platform refuses). Bounds the "platform briefly routes USAGE_ALARM to
+  just-connected headphones" leak (a =speaker_reroute= to deviceType 7 was
+  seen on 2026-10-18 18:40 during an alarm ring) to zero audible frames.
+  =speaker_guard= telemetry records the outcome per ring; the alarm's
+  crescendo now starts only once the player may be audible.
+- =timer_schedule_fail= telemetry when =setAlarmClock= throws (e.g.
+  SCHEDULE_EXACT_ALARM revoked): previously timers were silently dead
+  (seen live on the e2e emulator).
+- =timer_ring_focus= telemetry when the ring's audio-focus request is not
+  granted (focus is what pauses headphone media).
+- Debug builds never sync (=SyncWorker.request= no-op) and telemetry is
+  tagged =device=e2e-clock=, so emulator e2e can't push real clock state or
+  ring other devices while staying assertable.
+- New e2e scenario =scripts/android-e2e/clock/timer-ring-speaker.sh=:
+  backgrounded timer → expiry → active USAGE_ALARM player + audio focus
+  held → Stop ends it; then the incident replication (stop while RUNNING →
+  no ring ever, notification gone) with telemetry assertions from CouchDB.
+
 * clock: release v16, fix non-null audio attributes for audio-focus requests
 <2026-10-12 Mon>
 

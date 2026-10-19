@@ -291,11 +291,13 @@ class AlarmService : Service() {
     private fun startAlarm(player: MediaPlayer) {
         player.isLooping = true
         player.setAudioAttributes(NotificationHelper.audioAttributes)
-        // force the alarm to the phone speaker, never Bluetooth
-        AudioDeviceHelper.routeToSpeaker(this, player)
         player.prepare()
-        player.start()
-        volumeHandler.post(volumeRunnable)
+        // force the alarm to the phone speaker, never headphones/Bluetooth:
+        // start muted until the speaker route is confirmed, and only begin the
+        // crescendo once the player may be audible
+        AudioDeviceHelper.startOnSpeaker(this, player, "alarm") {
+            volumeHandler.post(volumeRunnable)
+        }
     }
     /**
      * Stops alarm

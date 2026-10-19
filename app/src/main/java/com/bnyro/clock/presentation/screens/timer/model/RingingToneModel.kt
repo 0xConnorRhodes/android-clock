@@ -21,14 +21,15 @@ class RingingToneModel(application: Application) : AndroidViewModel(application)
             stopRinging()
         }
 
-        // previews always play on the phone speaker, never Bluetooth
+        // previews always play on the phone speaker, never Bluetooth; the guarded
+        // start keeps them muted until the speaker route is confirmed
         currentlyPlayingRingtone = AudioDeviceHelper.newSpeakerPlayer(context, uri)
-        currentlyPlayingRingtone?.apply {
-            setOnCompletionListener { player ->
-                player.release()
-                if (currentlyPlayingRingtone === player) currentlyPlayingRingtone = null
+        currentlyPlayingRingtone?.let { player ->
+            player.setOnCompletionListener {
+                it.release()
+                if (currentlyPlayingRingtone === it) currentlyPlayingRingtone = null
             }
-            start()
+            AudioDeviceHelper.startOnSpeaker(context, player, "preview")
         }
     }
 
