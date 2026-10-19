@@ -9,6 +9,7 @@ import android.os.Build
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.RequiresApi
+import com.bnyro.clock.App
 import com.bnyro.clock.R
 import com.bnyro.clock.domain.model.Alarm
 import com.bnyro.clock.domain.model.RepeatAnchor
@@ -418,6 +419,31 @@ object AlarmHelper {
     fun snoozeUntil(context: Context, alarm: Alarm, snoozeUntil: Long, occurrenceAt: Long) {
         if (!Permission.AlarmPermission.hasPermission(context)) return
         schedule(context, alarm, snoozeUntil, occurrenceAt)
+    }
+
+    /**
+     * Re-arm every alarm from Room - used after boot, after a package update (both clear
+     * all AlarmManager alarms) and on app open (belt and suspenders for OEM clears).
+     *
+     * Only alarms that are *supposed* to ring get armed: [enqueue] skips disabled alarms,
+     * finished recurrences and deleted rows, and an alarm with a live snooze re-arms at its
+     * snooze instant instead of its next occurrence, so a reschedule can never un-snooze,
+     * resurrect a disarmed alarm, or ring an occurrence the user dismissed upfront.
+     */
+    @RequiresApi(Build.VERSION_CODES.M)
+    suspend fun rescheduleAll(context: Context, source: String) {
+        val container = (context.applicationContext as App).container
+        val alarms = container.alarmRepository.getAlarms()
+        val snoozed = container.occurrenceRepository.liveSnoozes()
+        alarms.forEach { alarm ->
+            val occurrence = snoozed[alarm.uuid]
+            if (occurrence != null) {
+                snoozeUntil(context, alarm, occurrence.snoozeUntil ?: return@forEach, occurrence.at)
+            } else {
+                enqueue(context, alarm)
+            }
+        }
+        Telemetry.event("alarm_reschedule", mapOf("source" to source, "count" to alarms.size))
     }
     /**
      * @return the days of the week mapped to an index 0-Sunday, 1-Monday, ..., 6-Saturday.

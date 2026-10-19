@@ -8,7 +8,6 @@ import androidx.core.os.UserManagerCompat
 import com.bnyro.clock.App
 import com.bnyro.clock.util.AlarmHelper
 import com.bnyro.clock.util.services.ServiceKicker
-import com.bnyro.clock.telemetry.Telemetry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
@@ -32,15 +31,10 @@ class BootReceiver : BroadcastReceiver() {
         } else {
             context
         }
-        val alarmRepository = (safeContext.applicationContext as App).container.alarmRepository
 
         runBlocking(Dispatchers.IO) {
             try {
-                val alarms = alarmRepository.getAlarms()
-                alarms.forEach { alarm ->
-                    AlarmHelper.enqueue(safeContext, alarm)
-                }
-                Telemetry.event("alarm_reschedule", mapOf("source" to source, "count" to alarms.size))
+                AlarmHelper.rescheduleAll(safeContext, source)
             } catch (e: Exception) {
                 e.printStackTrace()
             }

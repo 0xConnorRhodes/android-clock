@@ -137,6 +137,12 @@ class OccurrenceRepository(
     fun stream(id: String): Flow<OccurrenceEntity?> = dao.stream(id)
     suspend fun findById(id: String) = withContext(Dispatchers.IO) { dao.findById(id) }
 
+    /** Snoozed occurrences that still owe a ring, keyed by alarm uuid. */
+    suspend fun liveSnoozes(now: Long = System.currentTimeMillis()): Map<String, OccurrenceEntity> =
+        withContext(Dispatchers.IO) {
+            dao.liveSnoozes(now).associateBy { it.alarmId }
+        }
+
     /** Record a local ring-state change of an alarm occurrence. Returns the stamp written. */
     suspend fun record(
         alarmUuid: String,

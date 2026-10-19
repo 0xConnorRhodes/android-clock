@@ -94,6 +94,10 @@ interface OccurrencesDao {
     @Query("SELECT * FROM occurrences WHERE id = :id")
     suspend fun findById(id: String): OccurrenceEntity?
 
+    /** Snoozed occurrences whose ring instant is still in the future (alarm uuid = substring before the first dot). */
+    @Query("SELECT * FROM occurrences WHERE status = 'snoozed' AND snoozeUntil > :now AND deleted = 0")
+    suspend fun liveSnoozes(now: Long): List<OccurrenceEntity>
+
     @Query("SELECT * FROM occurrences WHERE id = :id")
     fun stream(id: String): Flow<OccurrenceEntity?>
 

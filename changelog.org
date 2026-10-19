@@ -1,5 +1,23 @@
 #+title: clock changelog
 
+* clock: rescheduler only arms what Room says should ring; snooze-aware; v19
+<2026-10-19 Sun>
+
+Clarified the disarm semantics of the new re-arm-on-update/boot/app-open
+path (question after v18): the reschedule is a projection of Room, not
+arm-everything. =enqueue= skips disabled alarms (and cancels any stray
+armed PendingIntent for them), finished recurrences and deleted rows, and
+=getNextOccurrence= already skips an occurrence dismissed upfront - so an
+alarm disarmed in the old version stays disarmed. The audit surfaced one
+real gap: re-enqueueing an alarm that owes a snoozed ring would have armed
+the NEXT occurrence, silently un-snoozing it. =AlarmHelper.rescheduleAll=
+(shared by BootReceiver and App.onCreate) now checks the occurrences table
+for live snoozes (=status=snoozed=, =snoozeUntil= in the future) and
+re-arms those at the snooze instant via the same =snoozeUntil= path a
+remote snooze uses. Shipped as =clock v19.apk= (replaces the uninstalled
+v18 in the sync folder). E2e part C covers it: alarm seeded 2 min out with
+a snoozed occurrence 45 s out rings at the snooze instant after an update.
+
 * clock: alarms survive app updates (missed 6:30 root cause); e2e flag fix; v18
 <2026-10-19 Sun>
 

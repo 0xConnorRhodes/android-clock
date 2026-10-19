@@ -60,13 +60,12 @@ class App : Application() {
                 Log.e("App", "async init failed", it)
                 Telemetry.event("app_init_fail", mapOf("error" to it.message))
             }
-            // Belt & suspenders for the alarm schedule: a package update force-stop or an
+            // Belt & suspenders for the alarm schedule: a package update, force-stop or an
             // OEM clear wipes every AlarmManager alarm, and nothing else would re-arm them
-            // until the next reboot or a manual alarm edit. Re-enqueueing is idempotent.
+            // until the next reboot or a manual alarm edit. Re-enqueueing is idempotent and
+            // only arms what Room says should ring (disabled alarms stay disarmed).
             runCatching {
-                val alarms = container.alarmRepository.getAlarms()
-                alarms.forEach { alarm -> AlarmHelper.enqueue(this@App, alarm) }
-                Telemetry.event("alarm_reschedule", mapOf("source" to "app_open", "count" to alarms.size))
+                AlarmHelper.rescheduleAll(this@App, "app_open")
             }.onFailure { Log.e("App", "alarm reschedule on open failed", it) }
         }
     }

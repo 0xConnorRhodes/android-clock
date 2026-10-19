@@ -205,4 +205,80 @@ fi
 note "alarm_reschedule source=update recorded - receiver fired on the update"
 adb_e shell am force-stop "$PKG"
 
+# ------------------------- part C: a snoozed alarm keeps its snooze instant
+# the rescheduler must honor a live snooze: re-arm at snoozeUntil, not at the
+# nominal occurrence (and never un-snooze by ringing early or late)
+note "part C: snoozed occurrence survives the update"
+adb_e shell pm clear "$PKG" >/dev/null
+adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
+adb_e shell appops set "$PKG" SCHEDULE_EXACT_ALARM allow
+adb_e shell input keyevent KEYCODE_WAKEUP
+adb_e shell input swipe 540 2000 540 200 100
+adb_e shell input keyevent KEYCODE_BACK
+e2e_launch "$PKG"
+i=0
+while [ "$i" -lt 6 ]; do
+    if e2e_text_on_screen "Maybe later"; then
+        e2e_tap_text "Maybe later"; sleep 1; i=$((i + 1))
+    else
+        break
+    fi
+done
+sleep 2
+adb_e shell am force-stop "$PKG"
+sleep 1
+
+TMPDB=$(mktemp -d)
+adb_e pull "$DB_DIR/com.bnyro.clock" "$TMPDB/com.bnyro.clock" >/dev/null
+adb_e pull "$DB_DIR/com.bnyro.clock-wal" "$TMPDB/com.bnyro.clock-wal" >/dev/null 2>&1 || true
+adb_e pull "$DB_DIR/com.bnyro.clock-shm" "$TMPDB/com.bnyro.clock-shm" >/dev/null 2>&1 || true
+TZ_NAME=$(adb_e shell getprop persist.sys.timezone | tr -d '\r'); : "${TZ_NAME:=GMT}"
+python3 - "$TMPDB/com.bnyro.clock" "$TZ_NAME" <<'PY'
+import sqlite3, sys, datetime, zoneinfo
+db, tz = sys.argv[1], zoneinfo.ZoneInfo(sys.argv[2])
+now_ms = int(datetime.datetime.now(tz).timestamp() * 1000)
+nominal_ms = now_ms + 120000          # nominal occurrence: 2 min out
+snooze_ms = now_ms + 45000            # snoozed to 45 s out
+t = datetime.datetime.fromtimestamp(nominal_ms / 1000, tz)
+ms_of_day = (t.hour * 3600 + t.minute * 60 + t.second) * 1000
+epoch_day = t.date().toordinal() - datetime.date(1970, 1, 1).toordinal()
+cols = """time,label,enabled,days,vibrate,soundName,soundUri,
+snoozeEnabled,snoozeMinutes,soundEnabled,vibrationPattern,vibrationPatternName,
+dismissedAt,startDate,repeatInterval,repeatUnit,repeatAnchor,repeatDuration,
+repeatDurationUnit,endDate,endOccurrences,advanced,uuid,updatedAt,deleted,dirty,originDevice"""
+vals = (
+    ms_of_day, None, 1, "0,1,2,3,4,5,6", 1, None, None,
+    1, 10, 1, "1000,1000,1000,1000,1000", "Default",
+    None, epoch_day, 1, "WEEK", "DAY_OF_MONTH", None,
+    "DAY", None, None, 0, "e2e-snooze-test", 0, 0, 0, "e2e",
+)
+con = sqlite3.connect(db)
+con.execute("insert into alarms (" + cols + ") values (" + ",".join("?" * 27) + ")", vals)
+con.execute(
+    "insert into occurrences (id,alarmId,at,status,snoozeUntil,updatedAt,deleted,dirty,originDevice)"
+    " values (?,?,?,?,?,?,?,?,?)",
+    ("e2e-snooze-test." + str(nominal_ms), "e2e-snooze-test", nominal_ms, "snoozed", snooze_ms, 0, 0, 0, "e2e"),
+)
+con.commit()
+con.close()
+print(f"seeded snoozed alarm: nominal +120s, snooze ring +45s (tz {tz})")
+PY
+adb_e push "$TMPDB/com.bnyro.clock" "$DB_DIR/com.bnyro.clock" >/dev/null
+adb_e shell "chown ${APP_UID}:${APP_UID} $DB_DIR/com.bnyro.clock; rm -f $DB_DIR/com.bnyro.clock-wal $DB_DIR/com.bnyro.clock-shm"
+rm -rf "$TMPDB"
+
+adb_e install -r "$E2E_APK" >/dev/null || { note "FAIL: part C install failed"; exit 1; }
+adb_e shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
+sleep 3
+adb_e shell input keyevent KEYCODE_HOME
+# the ring must arrive at the SNOOZE instant (~45 s after seed + install/open
+# latency): well before the 2-min nominal occurrence, and no other schedule exists
+if ! wait_alarm_players 02-snooze-ringing 1 90; then
+    note "FAIL: snoozed alarm did not ring at its snooze instant"
+    exit 1
+fi
+note "snoozed alarm rang at the snooze instant, not the nominal occurrence"
+e2e_screenshot 02-snooze-ringing
+adb_e shell am force-stop "$PKG"
+
 note "ALL PASS"
