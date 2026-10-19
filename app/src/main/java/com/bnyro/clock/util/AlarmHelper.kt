@@ -15,6 +15,7 @@ import com.bnyro.clock.domain.model.RepeatAnchor
 import com.bnyro.clock.domain.model.Permission
 import com.bnyro.clock.domain.model.RepeatUnit
 import com.bnyro.clock.ui.MainActivity
+import com.bnyro.clock.telemetry.Telemetry
 import com.bnyro.clock.util.receivers.AlarmReceiver
 import com.bnyro.clock.util.receivers.PreAlarmReceiver
 import com.bnyro.clock.util.services.RingingOccurrence
@@ -67,7 +68,11 @@ object AlarmHelper {
 
     @RequiresApi(Build.VERSION_CODES.M)
     fun enqueue(context: Context, alarm: Alarm, skipToday: Boolean = false) {
-        if (!Permission.AlarmPermission.hasPermission(context)) return
+        if (!Permission.AlarmPermission.hasPermission(context)) {
+            // silently dead alarms are the worst failure mode this app has; make it visible
+            Telemetry.event("alarm_schedule_skip", mapOf("why" to "no_exact_alarm_permission"))
+            return
+        }
         cancel(context, alarm)
         if (!alarm.enabled) {
             Log.d("AlarmHelper", "Alarm Is disabled")
@@ -93,14 +98,24 @@ object AlarmHelper {
         )
 
         Log.d("AlarmHelper", "Scheduling alarm time: ${Date(triggerTime)}")
-        alarmManager.setAlarmClock(alarmInfo, getPendingIntent(context, alarm, occurrenceAt))
+        runCatching {
+            alarmManager.setAlarmClock(alarmInfo, getPendingIntent(context, alarm, occurrenceAt))
 
-        val preAlarmTime = triggerTime - preAlarmLeadMinutes() * 60_000L
-        if (triggerTime == occurrenceAt && preAlarmTime > System.currentTimeMillis()) {
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                preAlarmTime,
-                getPreAlarmPendingIntent(context, alarm)
+            val preAlarmTime = triggerTime - preAlarmLeadMinutes() * 60_000L
+            if (triggerTime == occurrenceAt && preAlarmTime > System.currentTimeMillis()) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    preAlarmTime,
+                    getPreAlarmPendingIntent(context, alarm)
+                )
+            }
+        }.onFailure {
+            // e.g. SecurityException without SCHEDULE_EXACT_ALARM: the alarm would be
+            // silently dead; the timer side learned this the hard way (2026-10-19 e2e)
+            Log.e("AlarmHelper", "scheduling alarm failed", it)
+            Telemetry.event(
+                "alarm_schedule_fail",
+                mapOf("error" to it.javaClass.simpleName, "detail" to it.message?.take(150))
             )
         }
     }

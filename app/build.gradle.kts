@@ -47,6 +47,11 @@ android {
             "SOURCE_HASH",
             "\"SRCHASH:" + providers.gradleProperty("app.sourceHash").getOrElse("dev") + "\""
         )
+        // E2E builds (scripts/bin/android-e2e passes -Papp.e2e=true) never sync and tag
+        // their telemetry device as e2e-clock. Keyed on this property, NOT BuildConfig.DEBUG:
+        // android-release ships the debug variant for these apps, so DEBUG is true on the
+        // phone too (that mistake killed phone sync + telemetry tagging for a night).
+        buildConfigField("boolean", "E2E", providers.gradleProperty("app.e2e").getOrElse("false"))
     }
 
     buildTypes {

@@ -56,11 +56,12 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
 
         /** Debounced sync after a local change (or immediate for a push / app open).
          *
-         * Debug builds (emulator e2e) never sync: their local timers must not
-         * reach the real clock-state, ring other devices via ntfy fan-out, or
-         * register emulator push endpoints. */
+         * E2E builds (gradle property app.e2e) never sync: their local timers must not
+         * reach the real clock-state, ring other devices via ntfy fan-out, or register
+         * emulator push endpoints. Keyed on BuildConfig.E2E, NOT BuildConfig.DEBUG -
+         * the release channel ships debug variants, so DEBUG is true on the phone. */
         fun request(context: Context, expedited: Boolean = false) {
-            if (BuildConfig.DEBUG) return
+            if (BuildConfig.E2E) return
             val wm = WorkManager.getInstance(context)
             // note: WorkRequest.Builder throws "Expedited jobs cannot be delayed" if a request
             // is both expedited and delayed, so expedited here just skips the debounce delay

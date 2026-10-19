@@ -93,9 +93,10 @@ object Telemetry {
         JSONObject().apply {
             event.second?.let { put("payload", it) }
             put("type", event.first)
-            // debug builds run on the e2e emulator; tag them so emulator events
-            // are distinguishable (and assertable) next to real phone events
-            put("device", if (BuildConfig.DEBUG) "e2e-clock" else "phone-clock")
+            // e2e builds (gradle property app.e2e) run on the emulator; tag them so
+            // emulator events are distinguishable (and assertable) next to phone events.
+            // NOT BuildConfig.DEBUG: the phone ships debug variants too.
+            put("device", if (BuildConfig.E2E) "e2e-clock" else "phone-clock")
             put("session", session)
             put("ts", Instant.now().toString())
             put("source_hash", BuildConfig.SOURCE_HASH)

@@ -1,5 +1,37 @@
 #+title: clock changelog
 
+* clock: alarms survive app updates (missed 6:30 root cause); e2e flag fix; v18
+<2026-10-19 Sun>
+
+The 6:30 AM alarm didn't ring (2026-10-19). Telemetry + server clock-events
+reconstruction: clock v17 was installed ~10:20 PM the night before - a
+package update clears every AlarmManager alarm, and nothing rescheduled them
+(BootReceiver only listened to BOOT_COMPLETED; app open never re-armed). The
+server computed the 6:30 ring on schedule and the ntfy push was applied on
+the phone at 11:30:02Z, but the apply path records occurrences - it never
+rings locally by design. Two fixes shipped as =clock v18.apk=:
+
+- BootReceiver now also handles =ACTION_MY_PACKAGE_REPLACED= (manifest +
+  code): every alarm re-enqueues after an update. Installing v18 re-arms the
+  phone's alarms by itself.
+- App.onCreate re-enqueues all alarms from Room on every app open
+  (idempotent setAlarmClock) - belt and suspenders for OEM/force-stop clears.
+- New telemetry: =alarm_reschedule{source,count}= (boot/update/app_open),
+  =alarm_schedule_skip= (enqueue without SCHEDULE_EXACT_ALARM) and
+  =alarm_schedule_fail= (setAlarmClock/setExact threw) - silently dead
+  alarms are the app's worst failure mode and were invisible.
+
+Also fixed a self-inflicted v17 bug: android-release ships the debug variant
+for these apps, so v17's =BuildConfig.DEBUG= e2e gating disabled sync and
+tagged the phone's telemetry =device=e2e-clock= for a night (why phone-clock
+telemetry went silent 03:19Z and the 6:30 ring left no app-side trace). The
+gate is now =BuildConfig.E2E= (gradle =-Papp.e2e=true=, passed only by
+=scripts/bin/android-e2e=, which also exports =E2E_APK= for reinstall
+tests). New scenario =alarm-survives-update.sh= seeds an alarm ~110 s out
+into Room, reinstalls the APK, and asserts the re-arm telemetry and an actual
+ring - both the update-broadcast path and the update+app-open path (the
+user's exact flow).
+
 * clock: ring can never blast headphones; stop-of-running-timer forensics; v17
 <2026-10-19 Sun>
 

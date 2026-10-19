@@ -8,6 +8,7 @@ import androidx.core.os.UserManagerCompat
 import com.bnyro.clock.App
 import com.bnyro.clock.util.AlarmHelper
 import com.bnyro.clock.util.services.ServiceKicker
+import com.bnyro.clock.telemetry.Telemetry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
@@ -18,9 +19,10 @@ class BootReceiver : BroadcastReceiver() {
             action == Intent.ACTION_LOCKED_BOOT_COMPLETED || action == Intent.ACTION_BOOT_COMPLETED
         } else {
             action == Intent.ACTION_BOOT_COMPLETED
-        }
+        } || action == Intent.ACTION_MY_PACKAGE_REPLACED
 
         if (!isValidAction) return
+        val source = if (action == Intent.ACTION_MY_PACKAGE_REPLACED) "update" else "boot"
         val safeContext = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             if (UserManagerCompat.isUserUnlocked(context)) {
                 context
@@ -38,6 +40,7 @@ class BootReceiver : BroadcastReceiver() {
                 alarms.forEach { alarm ->
                     AlarmHelper.enqueue(safeContext, alarm)
                 }
+                Telemetry.event("alarm_reschedule", mapOf("source" to source, "count" to alarms.size))
             } catch (e: Exception) {
                 e.printStackTrace()
             }

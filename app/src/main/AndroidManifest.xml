@@ -147,6 +147,10 @@
             <intent-filter>
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <!-- a package update clears every AlarmManager alarm; without this the
+                     app's alarms stay dead until the next reboot or a manual edit
+                     (missed a 6:30 alarm exactly this way, 2026-10-19) -->
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

@@ -9,6 +9,7 @@ import com.bnyro.clock.domain.model.PersistentTimer
 import com.bnyro.clock.sync.SyncClock
 import com.bnyro.clock.sync.SyncWorker
 import com.bnyro.clock.telemetry.Telemetry
+import com.bnyro.clock.util.AlarmHelper
 import com.bnyro.clock.util.NotificationHelper
 import com.bnyro.clock.util.Preferences
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +60,14 @@ class App : Application() {
                 Log.e("App", "async init failed", it)
                 Telemetry.event("app_init_fail", mapOf("error" to it.message))
             }
+            // Belt & suspenders for the alarm schedule: a package update force-stop or an
+            // OEM clear wipes every AlarmManager alarm, and nothing else would re-arm them
+            // until the next reboot or a manual alarm edit. Re-enqueueing is idempotent.
+            runCatching {
+                val alarms = container.alarmRepository.getAlarms()
+                alarms.forEach { alarm -> AlarmHelper.enqueue(this@App, alarm) }
+                Telemetry.event("alarm_reschedule", mapOf("source" to "app_open", "count" to alarms.size))
+            }.onFailure { Log.e("App", "alarm reschedule on open failed", it) }
         }
     }
 
