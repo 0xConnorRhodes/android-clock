@@ -23,11 +23,14 @@ adb_e() { adb -s "$ANDROID_SERIAL" "$@"; }
 # keep uiautomator from reaching an idle state - on such a failure the old
 # file would be cat'd back as seemingly-fresh stale XML (the source of
 # phantom "node not found" / "still on screen" failures).
+# The dump lands in /data/local/tmp, not /sdcard: dumping to /sdcard
+# intermittently produced truncated trees (folders missing from large
+# listings) and the file itself shows up in DocumentsUI folder listings.
 e2e_dump() {
     local out i
     for i in 1 2 3; do
-        adb_e shell "rm -f /sdcard/e2e_dump.xml" >/dev/null 2>&1
-        if out=$(adb_e shell "uiautomator dump /sdcard/e2e_dump.xml >/dev/null 2>&1; [ -f /sdcard/e2e_dump.xml ] && cat /sdcard/e2e_dump.xml"); then
+        adb_e shell "rm -f /data/local/tmp/e2e_dump.xml" >/dev/null 2>&1
+        if out=$(adb_e shell "uiautomator dump /data/local/tmp/e2e_dump.xml >/dev/null 2>&1; [ -f /data/local/tmp/e2e_dump.xml ] && cat /data/local/tmp/e2e_dump.xml"); then
             if [ -n "$out" ]; then
                 printf '%s' "$out"
                 return 0
