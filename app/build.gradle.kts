@@ -20,6 +20,8 @@ val versionProps = Properties().apply {
     if (f.isFile) f.inputStream().use { load(it) }
 }
 
+
+
 android {
     namespace = "com.bnyro.clock"
     compileSdk = 37
