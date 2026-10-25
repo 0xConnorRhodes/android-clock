@@ -91,6 +91,70 @@ sys.exit(f"node not found: {target}")
 '
 }
 
+# Bounds of the node with text/content-desc == TARGET, printed as "x1 y1 x2 y2".
+e2e_node_bounds() { # TARGET
+    e2e_dump | E2E_TARGET="$1" python3 -c '
+import os, re, sys
+xml = sys.stdin.read()
+target = os.environ["E2E_TARGET"]
+for node in re.finditer(r"<node [^>]*>", xml):
+    tag = node.group(0)
+    tm = re.search(r"text=\"([^\"]*)\"", tag)
+    dm = re.search(r"content-desc=\"([^\"]*)\"", tag)
+    if target not in (tm and tm.group(1), dm and dm.group(1)):
+        continue
+    bm = re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", tag)
+    if not bm:
+        continue
+    print(" ".join(bm.groups()))
+    sys.exit(0)
+sys.exit(f"node not found: {target}")
+'
+}
+
+# Status bar height in px from the WindowManager insets source ("" if unknown).
+e2e_status_bar_height() {
+    adb_e shell dumpsys window 2>/dev/null \
+        | grep -m1 -oE 'type=statusBars frame=\[0,0\]\[[0-9]+,[0-9]+\]' \
+        | grep -oE '\[[0-9]+,[0-9]+\]' | tr -d '[]' | cut -d, -f2
+}
+
+# Deterministic "not hidden by system bars" check. uiautomator dumps a node
+# even when the status bar covers it (the audio_preamp v1 bug: the enable
+# switch sat at y=66 == the emulator's status bar bottom, and only dumb luck
+# kept the center-tap on the reachable half - taller status bars with camera
+# cutouts swallow the whole switch).
+e2e_assert_below_status_bar() { # TARGET
+    local target="$1" sb x1 y1 x2 y2
+    sb="$(e2e_status_bar_height)"; sb="${sb:-0}"
+    read -r x1 y1 x2 y2 <<< "$(e2e_node_bounds "$target")"
+    if [ "$sb" -gt 0 ] && [ "$y1" -lt "$sb" ]; then
+        echo "e2e: FAIL - '$target' top y=$y1 is under the status bar (h=$sb)" >&2
+        return 1
+    fi
+}
+
+# Assert a node's boolean attribute (checked/enabled/…) - attribute order in
+# the dump is not guaranteed, so extract the whole tag first.
+e2e_node_attr() { # TARGET ATTR -> prints value
+    e2e_dump | E2E_TARGET="$1" E2E_ATTR="$2" python3 -c '
+import os, re, sys
+xml = sys.stdin.read()
+target, attr = os.environ["E2E_TARGET"], os.environ["E2E_ATTR"]
+for node in re.finditer(r"<node [^>]*>", xml):
+    tag = node.group(0)
+    tm = re.search(r"text=\"([^\"]*)\"", tag)
+    dm = re.search(r"content-desc=\"([^\"]*)\"", tag)
+    if target not in (tm and tm.group(1), dm and dm.group(1)):
+        continue
+    am = re.search(attr + r"=\"([^\"]*)\"", tag)
+    if am:
+        print(am.group(1))
+        sys.exit(0)
+sys.exit(f"node not found: {target}")
+'
+}
+
 e2e_tap_text() { # TEXT - tap the center of the matching node
     local center
     center=$(e2e_node_center "$1")
