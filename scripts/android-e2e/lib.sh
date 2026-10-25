@@ -44,7 +44,7 @@ e2e_dump() {
 
 # Substring match against every text/content-desc attribute value on screen.
 e2e_text_on_screen() { # SUBSTRING
-    e2e_dump | grep -oE '(text|content-desc)="[^"]*"' | cut -d'"' -f2 | grep -qF "$1"
+    e2e_dump | grep -oE '(text|content-desc)="[^"]*"' | cut -d'"' -f2 | grep -qF -- "$1"
 }
 
 # Wait until a node whose text or content-desc contains SUBSTRING shows up.
