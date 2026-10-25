@@ -116,7 +116,7 @@ sys.exit(f"node not found: {target}")
 e2e_status_bar_height() {
     adb_e shell dumpsys window 2>/dev/null \
         | grep -m1 -oE 'type=statusBars frame=\[0,0\]\[[0-9]+,[0-9]+\]' \
-        | grep -oE '\[[0-9]+,[0-9]+\]' | tr -d '[]' | cut -d, -f2
+        | sed -E 's/.*\[0,0\]\[[0-9]+,([0-9]+)\]/\1/' | tr -d '\r'
 }
 
 # Deterministic "not hidden by system bars" check. uiautomator dumps a node
