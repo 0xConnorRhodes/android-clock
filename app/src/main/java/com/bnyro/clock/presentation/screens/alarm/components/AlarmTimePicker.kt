@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -142,7 +143,11 @@ fun AlarmTimePicker(
             }
         }
 
+        // Cap the keypad at phone width and center it so the square
+        // aspectRatio(1f) keys can't blow past the viewport on wide,
+        // nearly-square foldable screens (Pixel 9 Pro Fold unfolded).
         AlarmNumberKeypad(
+            modifier = Modifier.widthIn(max = 360.dp),
             onOperation = { operation ->
                 when (operation) {
                     is NumberKeypadOperation.AddNumber -> {
