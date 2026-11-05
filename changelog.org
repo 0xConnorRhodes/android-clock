@@ -1,5 +1,17 @@
 #+title: clock changelog
 
+* clock: alarm number pad capped at phone width for unfolded foldables; v20
+<2026-11-04 Wed>
+
+On the Pixel 9 Pro Fold unfolded (nearly-square 930dp-wide inner screen),
+the alarm picker's number pad sized each key with =weight(1f)= +
+=aspectRatio(1f)=, so keys grew to ~300dp circles and four rows overflowed
+the viewport - the pad couldn't be seen at once. =AlarmTimePicker= now
+clamps the pad to =widthIn(max = 360.dp)= and centers it, keeping the
+phone-width layout Connor picked from the three mockups. Phones are
+unchanged (=widthIn= only clamps, never stretches). Shipped as =clock
+v20.apk=.
+
 * clock: rescheduler only arms what Room says should ring; snooze-aware; v19
 <2026-10-19 Sun>
 
