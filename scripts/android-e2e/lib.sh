@@ -163,7 +163,16 @@ e2e_tap_text() { # TEXT - tap the center of the matching node
 
 e2e_launch() { # component (pkg/.Activity) or bare package
     if [[ "$1" == */* ]]; then
-        adb_e shell am start -n "$1" >/dev/null
+        local comp="$1"
+        # A relative class (.MainActivity) resolves against the package, but
+        # Kotlin namespace and applicationId can differ (podcasts: renamed to
+        # com.connor.podcasts while the applicationId stayed
+        # com.connor.podcasts2). The harness exports the namespace; rewrite
+        # relative components against it (no-op when they're equal).
+        if [[ -n "${E2E_NS:-}" && "$comp" == */.* ]]; then
+            comp="${comp%%/*}/${E2E_NS}.${comp#*/.}"
+        fi
+        adb_e shell am start -n "$comp" >/dev/null
     else
         adb_e shell monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null
     fi
