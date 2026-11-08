@@ -23,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The hybrid stopwatch screen (semantics level - Robolectric's visibility
  * computation is unreliable, so existence here; real display/overlap checks
- * live in scripts/android-e2e/clock/*.sh on the AVD):
+ * live in the android-e2e clock scenarios on the AVD):
  * two stopwatches running at once must both appear with their names (the
  * walk use case); the legacy unnamed singleton alone keeps the ring UI.
  */
