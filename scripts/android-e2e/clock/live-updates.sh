@@ -85,14 +85,15 @@ sys.exit(f"node not found (exact): {target}")
 
 assert_live() { # FILE [countdown]
     local f="$E2E_OUT/$1.txt" countdown="${2:-}"
-    grep -q "android.showChronometer=true" "$f" || {
+    # dumpsys prints extras as "key=Boolean (true)", not the unit-test "key=true"
+    grep -q "android.showChronometer=Boolean (true)" "$f" || {
         note "FAIL: $1 missing showChronometer"; exit 1
     }
-    grep -q "android.requestPromotedOngoing=true" "$f" || {
+    grep -q "android.requestPromotedOngoing=Boolean (true)" "$f" || {
         note "FAIL: $1 missing requestPromotedOngoing (Live Update not requested)"; exit 1
     }
     if [ "$countdown" = "countdown" ]; then
-        grep -q "android.chronometerCountDown=true" "$f" || {
+        grep -q "android.chronometerCountDown=Boolean (true)" "$f" || {
             note "FAIL: $1 missing chronometerCountDown"; exit 1
         }
     fi
@@ -116,7 +117,7 @@ grep -q "stopwatch_live" "$E2E_OUT/01-stopwatch-running.txt" || {
     note "FAIL: stopwatch not on the live channel"; exit 1
 }
 # counting UP, not down
-grep -q "android.chronometerCountDown=true" "$E2E_OUT/01-stopwatch-running.txt" && {
+grep -q "android.chronometerCountDown=Boolean (true)" "$E2E_OUT/01-stopwatch-running.txt" && {
     note "FAIL: stopwatch notification is a countdown"; exit 1
 }
 open_shade
@@ -195,12 +196,12 @@ sleep 2
 adb_e shell input keyevent KEYCODE_HOME
 sleep 1
 dump_notif 03-two-timers
-promoted=$(grep -c "android.requestPromotedOngoing=true" "$E2E_OUT/03-two-timers.txt" || true)
+promoted=$(grep -c "android.requestPromotedOngoing=Boolean (true)" "$E2E_OUT/03-two-timers.txt" || true)
 [ "$promoted" -ge 1 ] || {
     note "FAIL: no timer requested Live Update promotion with two running"
     exit 1
 }
-chronos=$(grep -c "android.showChronometer=true" "$E2E_OUT/03-two-timers.txt" || true)
+chronos=$(grep -c "android.showChronometer=Boolean (true)" "$E2E_OUT/03-two-timers.txt" || true)
 [ "$chronos" -ge 2 ] || {
     note "FAIL: expected two running timer chronometers, saw $chronos"
     exit 1
@@ -260,7 +261,7 @@ e2e_assert_text "Reorder walk"
 adb_e shell input keyevent KEYCODE_HOME
 sleep 1
 dump_notif 04-two-stopwatches
-grep -q "android.requestPromotedOngoing=true" "$E2E_OUT/04-two-stopwatches.txt" || {
+grep -q "android.requestPromotedOngoing=Boolean (true)" "$E2E_OUT/04-two-stopwatches.txt" || {
     note "FAIL: two-stopwatch notification did not request Live Update"
     exit 1
 }
@@ -287,7 +288,7 @@ sleep 2
 adb_e shell input keyevent KEYCODE_HOME
 sleep 1
 dump_notif 05-paused-featured
-grep -q "android.requestPromotedOngoing=true" "$E2E_OUT/05-paused-featured.txt" || {
+grep -q "android.requestPromotedOngoing=Boolean (true)" "$E2E_OUT/05-paused-featured.txt" || {
     note "FAIL: pausing the top stopwatch did not promote the next running one"
     exit 1
 }

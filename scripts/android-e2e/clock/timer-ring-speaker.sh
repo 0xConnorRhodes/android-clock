@@ -346,7 +346,7 @@ if has_focus "$f"; then
     exit 1
 fi
 adb_e shell dumpsys notification --noredact > "$E2E_OUT/02-notif-after-stop.txt" 2>&1
-grep -q "android.requestPromotedOngoing=true" "$E2E_OUT/02-notif-after-stop.txt" && {
+grep -q "android.requestPromotedOngoing=Boolean (true)" "$E2E_OUT/02-notif-after-stop.txt" && {
     note "FAIL: running notification survived the stop"
     exit 1
 }
