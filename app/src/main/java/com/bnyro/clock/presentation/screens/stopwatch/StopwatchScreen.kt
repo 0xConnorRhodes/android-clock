@@ -116,9 +116,9 @@ fun StopwatchScreen(onClickSettings: () -> Unit, stopwatchModel: StopwatchModel)
     )
 }
 
-/** Ring UI iff no stopwatch exists, or only the legacy unnamed singleton does. */
+/** Ring UI iff no stopwatch exists, or only the unnamed legacy singleton does. */
 fun ringMode(rows: List<StopwatchEntity>): Boolean =
-    rows.isEmpty() || (rows.size == 1 && rows.first().id == StopwatchEntity.ID)
+    rows.all { it.id == StopwatchEntity.ID && it.label == null }
 
 fun watchState(row: StopwatchEntity): WatchState = when (row.state) {
     StopwatchStates.RUNNING -> WatchState.RUNNING

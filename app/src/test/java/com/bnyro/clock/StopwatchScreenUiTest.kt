@@ -66,6 +66,9 @@ class StopwatchScreenUiTest {
         )
         rule.onNodeWithText("walk").assertIsDisplayed()
         rule.onNodeWithText("laundry").assertIsDisplayed()
+        rule.onAllNodesWithText("New stopwatch", useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .forEach { println("DEBUG-FAB boundsInRoot=${it.boundsInRoot} size=${it.size}") }
         rule.onNodeWithText("New stopwatch").assertIsDisplayed()
     }
 
