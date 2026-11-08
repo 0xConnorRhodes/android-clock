@@ -66,7 +66,7 @@ class LiveActivitiesTest {
         assertTrue(n.extras.getBoolean("android.showChronometer"))
         assertTrue(n.extras.getBoolean("android.requestPromotedOngoing"))
         assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0)
-        assertFalse(n.extras.getBoolean("android.chronometerCountdown"))
+        assertFalse(n.extras.getBoolean("android.chronometerCountDown"))
         assertEquals(1_000L, n.`when`)
     }
 
@@ -79,7 +79,7 @@ class LiveActivitiesTest {
             .applyLiveChronometer(running = true, countDown = true, whenMs = 9_000L)
             .build()
         assertTrue(n.extras.getBoolean("android.showChronometer"))
-        assertTrue(n.extras.getBoolean("android.chronometerCountdown"))
+        assertTrue(n.extras.getBoolean("android.chronometerCountDown"))
         assertTrue(n.extras.getBoolean("android.requestPromotedOngoing"))
         assertEquals(9_000L, n.`when`)
     }

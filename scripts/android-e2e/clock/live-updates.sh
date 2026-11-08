@@ -92,8 +92,8 @@ assert_live() { # FILE [countdown]
         note "FAIL: $1 missing requestPromotedOngoing (Live Update not requested)"; exit 1
     }
     if [ "$countdown" = "countdown" ]; then
-        grep -q "android.chronometerCountdown=true" "$f" || {
-            note "FAIL: $1 missing chronometerCountdown"; exit 1
+        grep -q "android.chronometerCountDown=true" "$f" || {
+            note "FAIL: $1 missing chronometerCountDown"; exit 1
         }
     fi
 }
@@ -116,7 +116,7 @@ grep -q "stopwatch_live" "$E2E_OUT/01-stopwatch-running.txt" || {
     note "FAIL: stopwatch not on the live channel"; exit 1
 }
 # counting UP, not down
-grep -q "android.chronometerCountdown=true" "$E2E_OUT/01-stopwatch-running.txt" && {
+grep -q "android.chronometerCountDown=true" "$E2E_OUT/01-stopwatch-running.txt" && {
     note "FAIL: stopwatch notification is a countdown"; exit 1
 }
 open_shade
