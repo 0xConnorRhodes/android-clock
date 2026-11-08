@@ -1,5 +1,38 @@
 #+title: clock changelog
 
+* clock: multiple simultaneous stopwatches with optional names; sync + UI; v21
+<2026-11-08 Sat>
+
+Stopwatches are no longer a singleton. The API (`api.example.invalid/clock`,
+wire contract in its docs/clock-sync-protocol.md) now keeps one stopwatch doc
+per stopwatch: `POST /clock/stopwatches {label?}` starts a new one (naming is
+optional), `GET /clock/stopwatches` lists them with `elapsedMs`, and
+`/clock/stopwatches/{ref}/{start|pause|resume|lap|reset|stop}` acts by id or
+by unique case-insensitive name (`stop` = tombstone; `reset` stays idle). The
+legacy `POST /clock/stopwatch/{action}` endpoints and the snapshot's
+`stopwatch` key keep operating on the fixed-id unnamed default, so
+`scripts/bin/clock stopwatch start` etc. behave as before; the CLI also gains
+`clock stopwatch start NAME | ls | stop NAME|ID`.
+
+On the phone, the `stopwatch` Room table now holds one row per stopwatch
+(label column added, schema v13→14), `StopwatchService` became a projection
+of that table like `TimerService` (it owns no ticking anymore - rows are
+wall-clock based; the notification is a chronometer for a single stopwatch
+and a count + names summary for several), and the screen is hybrid: the
+classic big-ring UI stays while the unnamed default is the only stopwatch
+(with a small "+" button that opens the optional-name dialog), and a card
+list - name, big elapsed time, lap/pause-resume/stop per card, plus a "New
+stopwatch" FAB - takes over as soon as a named stopwatch exists or several
+run at once. Cards use an adaptive grid (one column on phones, two on the
+unfolded Pixel Fold inner screen). Remote stopwatches (started by agents via
+the API) behave exactly like local ones. Regression tests: server pytest
+(`test_stopwatches_*`), `SyncDocsStopwatchTest` + `StopwatchScreenUiTest`
+(Robolectric; needs NATIVE graphics mode + LD_LIBRARY_PATH on tp - see the
+app's learnings), and e2e scenarios `stopwatch-multi` (phone AVD) and
+`stopwatch-multi-fold` (pixel_9_pro_fold AVD, folded cover + unfolded inner
+screenshots, seeded Room rows standing in for API-started stopwatches since
+e2e builds never sync).
+
 * clock: alarm number pad capped at phone width for unfolded foldables; v20
 <2026-11-04 Wed>
 
