@@ -100,10 +100,11 @@ class StopwatchScreenUiTest {
             )
         )
         setContent(listOf(running(StopwatchEntity.ID, null, 62_000)))
-        // ring mode: elapsed digits present, no named cards, no list FAB text
-        assertTrue(hasText("01")) // minutes
+        // ring mode: elapsed digits present (01:02.00 shows as 1:02.00 without hours),
+        // no named cards, no list FAB text
+        assertTrue(hasText("1")) // minutes
         assertTrue(hasText("02")) // seconds
-        assertFalse(hasText("New stopwatch")) // ring mode has no extended FAB…
+        assertFalse(hasText("New stopwatch")) // ring mode has no extended FAB text
     }
 
     @Test
