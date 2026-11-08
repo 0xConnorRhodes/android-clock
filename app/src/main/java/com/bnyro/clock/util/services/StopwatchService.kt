@@ -234,6 +234,7 @@ class StopwatchService : Service() {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(contentIntent)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .setGroup("clock-stopwatch")
             .apply {
                 if (rows.size > 1) {
                     setContentText(getString(R.string.n_stopwatches_running, rows.size))

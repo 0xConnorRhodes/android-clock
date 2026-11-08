@@ -6,9 +6,9 @@
 #   - several stopwatches → the top-of-list (sortOrder 0) one is promoted
 #
 # Visual checks (rung 4): shade screenshots of stopwatch, timer, two timers,
-# two stopwatches. On API 35 the status-bar chip itself is not rendered
-# (Live Update promotion is API 36); extras still prove we requested it.
-# Connor's phone is Android 16, which applies the the platform clock treatment.
+# two stopwatches. Live Update extras are asserted on any API. The status-bar
+# chip + large promoted card need Android 16 QPR SystemUI (Connor's phone);
+# the google_apis emulator posts the extras but does not draw the chip.
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 BASE_PKG="${E2E_PKG:?}"
@@ -43,14 +43,18 @@ dismiss_pager() {
 }
 
 open_shade() {
-    adb_e shell input swipe 540 30 540 1500 400
+    # API 36 exposes expand-notifications; swipe from y=30 misses the status
+    # bar on this image and screenshots the launcher instead.
+    if ! adb_e shell cmd statusbar expand-notifications >/dev/null 2>&1; then
+        adb_e shell input swipe 540 1 540 1500 400
+    fi
     sleep 2
 }
 
 close_shade() {
+    adb_e shell cmd statusbar collapse >/dev/null 2>&1 || true
     adb_e shell input keyevent KEYCODE_BACK
     sleep 1
-    adb_e shell cmd statusbar collapse >/dev/null 2>&1 || true
 }
 
 dump_notif() { # NAME
@@ -229,10 +233,7 @@ chronos=$(grep -c "android.showChronometer=Boolean (true)" "$E2E_OUT/03-two-time
     note "FAIL: expected two running timer chronometers, saw $chronos"
     exit 1
 }
-python3 - "$E2E_OUT/03-two-timers.txt" <<'PY' || {
-    note "FAIL: promoted live update is not the soonest (short) timer"
-    exit 1
-}
+if ! python3 - "$E2E_OUT/03-two-timers.txt" <<'PY'
 import re, sys
 text = open(sys.argv[1]).read()
 # Split per NotificationRecord. The soonest timer is labelled "short".
@@ -240,11 +241,14 @@ blocks = re.split(r"\n\s*NotificationRecord\(", text)
 promoted = [b for b in blocks if "android.requestPromotedOngoing=Boolean (true)" in b]
 if not promoted:
     sys.exit(1)
-# at least one promoted record must name the short timer
 if not any("short" in b for b in promoted):
     sys.exit(1)
 print("soonest timer is the promoted Live Update")
 PY
+then
+    note "FAIL: promoted live update is not the soonest (short) timer"
+    exit 1
+fi
 e2e_screenshot 03-home-chip
 open_shade
 e2e_screenshot 03-shade-two-timers

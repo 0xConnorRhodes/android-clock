@@ -476,6 +476,7 @@ class TimerService : Service() {
             )
             .setContentIntent(contentIntent)
             .setSmallIcon(R.drawable.ic_notification)
+            .setGroup("clock-timer-${timerObject.id}")
             .addAction(stopAction(timerObject)).addAction(pauseResumeAction(timerObject))
             .addAction(restarttimer(timerObject)).addAction(add5MinAction(timerObject))
             .apply {
