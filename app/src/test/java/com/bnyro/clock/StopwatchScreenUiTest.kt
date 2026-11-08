@@ -1,15 +1,13 @@
 package com.bnyro.clock
 
-import androidx.compose.ui.semantics.Text
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasAnyText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.printToString
 import com.bnyro.clock.domain.model.StopwatchEntity
 import com.bnyro.clock.domain.model.StopwatchStates
 import com.bnyro.clock.presentation.screens.stopwatch.StopwatchScreenContent
@@ -69,12 +67,7 @@ class StopwatchScreenUiTest {
         )
         rule.onNodeWithText("walk").assertIsDisplayed()
         rule.onNodeWithText("laundry").assertIsDisplayed()
-        rule.onAllNodes(hasAnyText(), useUnmergedTree = true)
-            .fetchSemanticsNodes()
-            .forEach { node ->
-                val t = node.config.getOrNull(Text)
-                println("DEBUG-NODE '$t' bounds=${node.boundsInRoot}")
-            }
+        println("DEBUG-TREE\n" + rule.onRoot().printToString(useUnmergedTree = true))
         rule.onNodeWithText("New stopwatch").assertIsDisplayed()
     }
 
