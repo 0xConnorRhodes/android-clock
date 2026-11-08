@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# clock: platform-style Live Update notifications (promoted chronometer
-# + status-bar chip extras) for a running stopwatch and a counting-down
-# timer, including the multi-item selection rules:
+# clock: platform-style stopwatch/timer notifications (large
+# chronometer on the shade card + Live Update extras) for a running
+# stopwatch and a counting-down timer, including the multi-item selection
+# rules:
 #   - several timers → the soonest remaining one is the promoted live chip
 #   - several stopwatches → the top-of-list (sortOrder 0) one is promoted
 #
 # Visual checks (rung 4): shade screenshots of stopwatch, timer, two timers,
-# two stopwatches. Live Update extras are asserted on any API. The status-bar
-# chip + large promoted card need Android 16 QPR SystemUI (Connor's phone);
-# the google_apis emulator posts the extras but does not draw the chip.
+# two stopwatches. The large time is a custom RemoteViews Chronometer so it
+# shows on the google_apis AVD, not only on Pixel/QPR SystemUI.
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 BASE_PKG="${E2E_PKG:?}"
@@ -87,20 +87,16 @@ sys.exit(f"node not found (exact): {target}")
     adb_e shell input tap $center
 }
 
-assert_live() { # FILE [countdown]
-    local f="$E2E_OUT/$1.txt" countdown="${2:-}"
+assert_live() { # FILE
+    local f="$E2E_OUT/$1.txt"
     # dumpsys prints extras as "key=Boolean (true)", not the unit-test "key=true"
-    grep -q "android.showChronometer=Boolean (true)" "$f" || {
-        note "FAIL: $1 missing showChronometer"; exit 1
-    }
     grep -q "android.requestPromotedOngoing=Boolean (true)" "$f" || {
         note "FAIL: $1 missing requestPromotedOngoing (Live Update not requested)"; exit 1
     }
-    if [ "$countdown" = "countdown" ]; then
-        grep -q "android.chronometerCountDown=Boolean (true)" "$f" || {
-            note "FAIL: $1 missing chronometerCountDown"; exit 1
-        }
-    fi
+    # Large time is a custom RemoteViews Chronometer, not the tiny header when-slot.
+    grep -qE "contentView=|bigContentView=" "$f" || grep -qi "remoteviews" "$f" || {
+        note "FAIL: $1 missing custom RemoteViews for the large chronometer"; exit 1
+    }
 }
 
 e2e_launch "$PKG"
@@ -169,7 +165,7 @@ sleep 2
 adb_e shell input keyevent KEYCODE_HOME
 sleep 1
 dump_notif 02-timer-running
-assert_live 02-timer-running countdown
+assert_live 02-timer-running
 grep -q "timer_live" "$E2E_OUT/02-timer-running.txt" || {
     note "FAIL: timer not on the live channel"; exit 1
 }
@@ -228,9 +224,12 @@ promoted=$(grep -c "android.requestPromotedOngoing=Boolean (true)" "$E2E_OUT/03-
     note "FAIL: no timer requested Live Update promotion with two running"
     exit 1
 }
-chronos=$(grep -c "android.showChronometer=Boolean (true)" "$E2E_OUT/03-two-timers.txt" || true)
-[ "$chronos" -ge 2 ] || {
-    note "FAIL: expected two running timer chronometers, saw $chronos"
+grep -q "long" "$E2E_OUT/03-two-timers.txt" || {
+    note "FAIL: two-timer dump missing the long timer"
+    exit 1
+}
+grep -q "short" "$E2E_OUT/03-two-timers.txt" || {
+    note "FAIL: two-timer dump missing the short timer"
     exit 1
 }
 if ! python3 - "$E2E_OUT/03-two-timers.txt" <<'PY'

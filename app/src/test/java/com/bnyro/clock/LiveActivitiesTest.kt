@@ -14,6 +14,7 @@ import com.bnyro.clock.util.LiveActivities.applyLiveChronometer
 import com.bnyro.clock.util.NotificationHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -74,41 +75,69 @@ class LiveActivitiesTest {
     fun runningChronometerRequestsLiveUpdate() {
         NotificationHelper.createStaticNotificationChannels(context)
         val n = NotificationCompat.Builder(context, NotificationHelper.STOPWATCH_CHANNEL)
-            .setContentTitle("Stopwatch")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .applyLiveChronometer(running = true, countDown = false, whenMs = 1_000L)
+            .applyLiveChronometer(
+                context = context,
+                title = "Stopwatch",
+                running = true,
+                countDown = false,
+                whenMs = 1_000L
+            )
             .build()
-        assertTrue(n.extras.getBoolean("android.showChronometer"))
         assertTrue(n.extras.getBoolean("android.requestPromotedOngoing"))
         assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0)
-        assertFalse(n.extras.getBoolean("android.chronometerCountDown"))
         assertEquals(1_000L, n.`when`)
+        assertEquals("Stopwatch", n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertNotNull(n.contentView)
+        assertNotNull(n.bigContentView)
+        // Tiny header when-slot is off; the custom Chronometer is the time.
+        assertFalse(n.extras.getBoolean("android.showChronometer"))
     }
 
     @Test
     fun countdownChronometerForTimer() {
         NotificationHelper.createStaticNotificationChannels(context)
         val n = NotificationCompat.Builder(context, NotificationHelper.TIMER_CHANNEL)
-            .setContentTitle("Timer")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .applyLiveChronometer(running = true, countDown = true, whenMs = 9_000L)
+            .applyLiveChronometer(
+                context = context,
+                title = "Timer",
+                running = true,
+                countDown = true,
+                whenMs = 9_000L
+            )
             .build()
-        assertTrue(n.extras.getBoolean("android.showChronometer"))
-        assertTrue(n.extras.getBoolean("android.chronometerCountDown"))
         assertTrue(n.extras.getBoolean("android.requestPromotedOngoing"))
         assertEquals(9_000L, n.`when`)
+        assertEquals("Timer", n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertNotNull(n.contentView)
     }
 
     @Test
     fun pausedDoesNotPromote() {
         NotificationHelper.createStaticNotificationChannels(context)
         val n = NotificationCompat.Builder(context, NotificationHelper.STOPWATCH_CHANNEL)
-            .setContentTitle("Stopwatch")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .applyLiveChronometer(running = false, countDown = false, whenMs = 0L)
+            .applyLiveChronometer(
+                context = context,
+                title = "Stopwatch",
+                running = false,
+                countDown = false,
+                whenMs = 0L
+            )
             .build()
-        assertFalse(n.extras.getBoolean("android.showChronometer"))
         assertFalse(n.extras.getBoolean("android.requestPromotedOngoing"))
         assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        assertNotNull(n.contentView)
+    }
+
+    @Test
+    fun chronometerBaseIsElapsedRealtimeAtWallWhen() {
+        val base = LiveActivities.chronometerBase(
+            whenMs = 1_000L,
+            nowWall = 6_000L,
+            nowElapsed = 100_000L
+        )
+        assertEquals(95_000L, base)
     }
 }

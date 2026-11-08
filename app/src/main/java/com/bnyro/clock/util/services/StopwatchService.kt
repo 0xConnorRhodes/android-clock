@@ -12,7 +12,6 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Binder
 import android.os.Build
-import android.text.format.DateUtils
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -218,10 +217,9 @@ class StopwatchService : Service() {
     }
 
     /**
-     * the platform clock layout: app name "Clock", title "Stopwatch" (or the
-     * stopwatch's name), large ticking chronometer via Live Update promotion.
-     * When several run, the top-of-list row is the one promoted; others are
-     * named in the subtitle.
+     * the platform clock layout: app name "Clock" in the decorated header, title
+     * "Stopwatch" (or the stopwatch's name) with a large ticking chronometer
+     * on the right, Pause + Lap while running.
      */
     @SuppressLint("DefaultLocale")
     private fun singleNotification(row: StopwatchEntity): Notification {
@@ -230,29 +228,21 @@ class StopwatchService : Service() {
         val title = row.label?.takeIf { it.isNotBlank() } ?: getString(R.string.stopwatch)
         val running = state == WatchState.RUNNING
         return NotificationCompat.Builder(this, NotificationHelper.STOPWATCH_CHANNEL)
-            .setContentTitle(title)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(contentIntent)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
-            .setGroup("clock-stopwatch")
             .apply {
-                if (rows.size > 1) {
-                    setContentText(getString(R.string.n_stopwatches_running, rows.size))
-                } else if (state == WatchState.PAUSED) {
-                    setContentText(
-                        getString(R.string.paused) + " · " +
-                            DateUtils.formatElapsedTime(elapsed / 1000)
-                    )
-                } else if (state == WatchState.IDLE) {
-                    setContentText(getText(R.string.stopwatch))
-                }
+                // the platform clock running card is Pause + Lap only; Stop stays
+                // on the paused card so the notification can still end it.
                 if (state != WatchState.IDLE) {
-                    addAction(stopAction(row.id))
                     addAction(pauseResumeAction(state, row.id))
                     if (running) addAction(lapAction(row.id))
+                    else addAction(stopAction(row.id))
                 }
             }
             .applyLiveChronometer(
+                context = this,
+                title = title,
                 running = running,
                 countDown = false,
                 whenMs = System.currentTimeMillis() - elapsed

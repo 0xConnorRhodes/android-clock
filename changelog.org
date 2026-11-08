@@ -1,5 +1,17 @@
 #+title: clock changelog
 
+* clock: large platform chronometer on the shade card; v23
+<2026-11-08 Sun>
+
+v22 requested Live Update promotion so the system would draw a large
+elapsed/remaining time, but third-party Clock on crDroid 16 (and the
+google_apis AVD) never gets =FLAG_PROMOTED_ONGOING=, so the time stayed in
+the tiny =Stopwatch · 00:17= when-slot. The shade card now uses a custom
+32sp Chronometer on the right (app name =Clock= in the decorated header,
+title underneath) matching the platform clock's =00:08=, with Pause + Lap on a
+running stopwatch. Promotion extras are still set for ROMs that do assign
+the flag.
+
 * clock: platform live updates for timers/stopwatches; reorder stopwatches; v22
 <2026-11-08 Sun>
 

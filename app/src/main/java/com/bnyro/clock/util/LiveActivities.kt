@@ -1,6 +1,12 @@
 package com.bnyro.clock.util
 
+import android.content.Context
+import android.os.Build
+import android.os.SystemClock
+import android.text.format.DateUtils
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
+import com.bnyro.clock.R
 import com.bnyro.clock.domain.model.StopwatchEntity
 import com.bnyro.clock.domain.model.StopwatchStates
 import com.bnyro.clock.domain.model.TimerObject
@@ -9,14 +15,23 @@ import com.bnyro.clock.domain.model.WatchState
 /**
  * Selection + builder helpers for stopwatch/timer notifications that match
  * the platform clock on Android 16: an ongoing chronometer requested as a Live
- * Update (promoted card at the top of the shade + status-bar chip).
+ * Update (promoted card at the top of the shade + status-bar chip), with
+ * the elapsed/remaining time drawn large on the card.
  *
- * Live Update eligibility (see Android's live-update docs): ongoing, a
- * content title, no custom RemoteViews, not colorized, not a group summary,
- * channel importance above MIN, POST_PROMOTED_NOTIFICATIONS in the manifest,
- * and [NotificationCompat.Builder.setRequestPromotedOngoing]. The system
- * then renders the chronometer as the large time on the promoted card and
- * as the status-bar chip while the value is positive.
+ * The large time is a custom RemoteViews Chronometer. SystemUI's promoted
+ * header (app name left, huge time right) only applies when the system
+ * assigns FLAG_PROMOTED_ONGOING; that flag is off for third-party apps on
+ * several Android 16 builds (including the google_apis AVD and crDroid
+ * unless the user enabled Live Updates), so the standard template keeps
+ * the tiny `Title · 00:17` when-slot. Custom views are the layout we
+ * actually control, and they match the platform clock's card: "Clock" in the
+ * system header, large `00:08` on the right, title underneath, Pause/Lap.
+ *
+ * Promotion extras are still set so a ROM that does promote us can show
+ * the status-bar chip. Live Update eligibility otherwise: ongoing, a
+ * content title, not colorized, not a group summary, channel importance
+ * above MIN, POST_PROMOTED_NOTIFICATIONS in the manifest, and
+ * [NotificationCompat.Builder.setRequestPromotedOngoing].
  *
  * Multiple timers: the chip/card follows the running timer with the least
  * time remaining (soonest [TimerObject.endsAt]). Multiple stopwatches: the
@@ -36,18 +51,30 @@ object LiveActivities {
 
     /**
      * Running, non-ringing timer that will finish soonest. Null if nothing is
-     * counting down - paused/ringing timers never take the live chip.
+     * counting down - paused/ringing timers never take the chip.
      */
     fun featuredTimer(timers: List<TimerObject>): TimerObject? =
         timers.filter { !it.ringing && it.state.value == WatchState.RUNNING }
             .minByOrNull { it.endsAt }
 
     /**
-     * Chronometer + Live Update flags. [running] posts a ticking count-up
-     * (stopwatch) or count-down (timer, [countDown] = true) from [whenMs];
-     * paused notifications stay ongoing but are not promoted.
+     * ElapsedRealtime base for a RemoteViews Chronometer whose zero is
+     * wall-clock [whenMs] (start for a stopwatch, end for a countdown).
+     */
+    fun chronometerBase(
+        whenMs: Long,
+        nowWall: Long = System.currentTimeMillis(),
+        nowElapsed: Long = SystemClock.elapsedRealtime()
+    ): Long = nowElapsed + (whenMs - nowWall)
+
+    /**
+     * Chronometer + the platform clock card layout. [running] posts a ticking
+     * count-up (stopwatch) or count-down (timer, [countDown] = true) from
+     * [whenMs]; paused notifications stay ongoing but are not promoted.
      */
     fun NotificationCompat.Builder.applyLiveChronometer(
+        context: Context,
+        title: CharSequence,
         running: Boolean,
         countDown: Boolean,
         whenMs: Long
@@ -56,17 +83,48 @@ object LiveActivities {
         setOnlyAlertOnce(true)
         setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         setColorized(false)
+        setContentTitle(title)
+        // Header must not also show the tiny `· 00:17` when-slot; the large
+        // Chronometer in the custom view is the time.
+        setShowWhen(false)
+        setUsesChronometer(false)
+        val views = liveRemoteViews(context, title, running, countDown, whenMs)
+        setStyle(NotificationCompat.DecoratedCustomViewStyle())
+        setCustomContentView(views)
+        setCustomBigContentView(views)
         if (running) {
-            setUsesChronometer(true)
-            setChronometerCountDown(countDown)
             setWhen(whenMs)
-            setShowWhen(true)
             setRequestPromotedOngoing(true)
         } else {
-            setUsesChronometer(false)
-            setShowWhen(false)
             setRequestPromotedOngoing(false)
         }
         return this
+    }
+
+    fun liveRemoteViews(
+        context: Context,
+        title: CharSequence,
+        running: Boolean,
+        countDown: Boolean,
+        whenMs: Long
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.notification_live_chronometer)
+        views.setTextViewText(R.id.live_title, title)
+        val base = chronometerBase(whenMs)
+        if (running) {
+            views.setChronometer(R.id.live_chronometer, base, null, true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                views.setChronometerCountDown(R.id.live_chronometer, countDown)
+            }
+        } else {
+            views.setChronometer(R.id.live_chronometer, base, null, false)
+            val seconds = if (countDown) {
+                ((whenMs - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
+            } else {
+                ((System.currentTimeMillis() - whenMs) / 1000).coerceAtLeast(0)
+            }
+            views.setTextViewText(R.id.live_chronometer, DateUtils.formatElapsedTime(seconds))
+        }
+        return views
     }
 }

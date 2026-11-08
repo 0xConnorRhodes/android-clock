@@ -20,7 +20,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.Vibrator
-import android.text.format.DateUtils
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
@@ -471,24 +470,17 @@ class TimerService : Service() {
      */
     private fun getNotification(timerObject: TimerObject, promote: Boolean = false) =
         NotificationCompat.Builder(this, NotificationHelper.TIMER_CHANNEL)
-            .setContentTitle(
-                timerObject.label.value?.takeIf { it.isNotBlank() } ?: getString(R.string.timer)
-            )
             .setContentIntent(contentIntent)
             .setSmallIcon(R.drawable.ic_notification)
-            .setGroup("clock-timer-${timerObject.id}")
             .addAction(stopAction(timerObject)).addAction(pauseResumeAction(timerObject))
             .addAction(restarttimer(timerObject)).addAction(add5MinAction(timerObject))
             .apply {
                 val running = timerObject.state.value == WatchState.RUNNING
-                if (!running) {
-                    setContentText(
-                        DateUtils.formatElapsedTime(
-                            (timerObject.currentPosition.value / 1000).toLong()
-                        )
-                    )
-                }
+                val title = timerObject.label.value?.takeIf { it.isNotBlank() }
+                    ?: getString(R.string.timer)
                 applyLiveChronometer(
+                    context = this@TimerService,
+                    title = title,
                     running = running,
                     countDown = true,
                     whenMs = System.currentTimeMillis() + timerObject.currentPosition.value
