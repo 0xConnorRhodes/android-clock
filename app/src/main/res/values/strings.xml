@@ -20,6 +20,7 @@
     <string name="new_stopwatch">New stopwatch</string>
     <string name="stopwatch_name_hint">Name (optional)</string>
     <string name="paused">Paused</string>
+    <string name="reorder_stopwatch">Reorder %1$s</string>
     <!-- Actions -->
     <string name="timezones">Time zones</string>
     <string name="search">Search</string>

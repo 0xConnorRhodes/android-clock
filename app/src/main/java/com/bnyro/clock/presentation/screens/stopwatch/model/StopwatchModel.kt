@@ -53,7 +53,8 @@ class StopwatchModel(application: Application) : AndroidViewModel(application) {
                     id = id,
                     label = label?.takeIf { it.isNotBlank() },
                     state = StopwatchStates.RUNNING,
-                    startedAt = now
+                    startedAt = now,
+                    sortOrder = repository.nextSortOrder()
                 )
                 row.state == StopwatchStates.PAUSED -> row.copy(
                     state = StopwatchStates.RUNNING,
@@ -119,6 +120,27 @@ class StopwatchModel(application: Application) : AndroidViewModel(application) {
                 context,
                 row.copy(state = StopwatchStates.IDLE, startedAt = null, accumulatedMs = 0, laps = "")
             )
+        }
+    }
+
+    /**
+     * Persist a new list order after a drag. [from]/[to] are indices in the
+     * currently displayed (sortOrder) list; the moved row becomes the live
+     * activity when dragged to index 0.
+     */
+    fun reorder(from: Int, to: Int) {
+        if (from == to) return
+        viewModelScope.launch {
+            val list = repository.getAll().toMutableList()
+            if (from !in list.indices || to !in list.indices) return@launch
+            val item = list.removeAt(from)
+            list.add(to, item)
+            val stamp = SyncClock.now()
+            list.forEachIndexed { i, row ->
+                if (row.sortOrder != i) {
+                    repository.saveLocal(row.copy(sortOrder = i, updatedAt = stamp))
+                }
+            }
         }
     }
 

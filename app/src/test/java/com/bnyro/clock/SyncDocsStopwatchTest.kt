@@ -46,8 +46,23 @@ class SyncDocsStopwatchTest {
         val wire = SyncDocs.stopwatchToDoc(row, "device-1")
         assertEquals(row.id, wire.getString("id"))
         assertEquals("walk", wire.getString("label"))
+        assertEquals(0, wire.getInt("sortOrder"))
         assertEquals(listOf(1_000L, 2_000L), (0 until wire.getJSONArray("laps").length())
             .map { wire.getJSONArray("laps").getLong(it) })
+    }
+
+    @Test
+    fun sortOrderRoundTripsAndKeepsExistingWhenAbsent() {
+        val doc = doc("abc", "walk", "running", emptyList()).put("sortOrder", 3)
+        val row = SyncDocs.stopwatchFromDoc(doc)
+        assertEquals(3, row.sortOrder)
+        val back = SyncDocs.stopwatchToDoc(row, "d")
+        assertEquals(3, back.getInt("sortOrder"))
+
+        val without = doc("abc", "walk", "running", emptyList())
+        without.remove("sortOrder")
+        val kept = SyncDocs.stopwatchFromDoc(without, existing = row)
+        assertEquals(3, kept.sortOrder)
     }
 
     @Test

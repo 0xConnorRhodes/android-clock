@@ -307,7 +307,7 @@ sleep 6   # still ~54 s before expiry - same shape as the incident
 
 # the running notification exists (deterministic, no uiautomator)
 adb_e shell dumpsys notification --noredact > "$E2E_OUT/02-notif-running.txt" 2>&1
-grep -q "Timer is running" "$E2E_OUT/02-notif-running.txt" || {
+grep -q "timer_live" "$E2E_OUT/02-notif-running.txt" || {
     note "FAIL: running notification not found in dumpsys notification"
     exit 1
 }
@@ -346,7 +346,7 @@ if has_focus "$f"; then
     exit 1
 fi
 adb_e shell dumpsys notification --noredact > "$E2E_OUT/02-notif-after-stop.txt" 2>&1
-grep -q "Timer is running" "$E2E_OUT/02-notif-after-stop.txt" && {
+grep -q "android.requestPromotedOngoing=true" "$E2E_OUT/02-notif-after-stop.txt" && {
     note "FAIL: running notification survived the stop"
     exit 1
 }

@@ -62,6 +62,8 @@ data class StopwatchEntity(
     val startedAt: Long? = null,
     val accumulatedMs: Long = 0,
     val laps: String = "",
+    /** List position: 0 is the top of the list and the live-activity stopwatch. */
+    val sortOrder: Int = 0,
     val updatedAt: Long = 0,
     val deleted: Boolean = false,
     val dirty: Boolean = false,

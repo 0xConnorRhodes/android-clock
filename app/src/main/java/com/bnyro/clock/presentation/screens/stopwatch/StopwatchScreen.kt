@@ -3,6 +3,7 @@ package com.bnyro.clock.presentation.screens.stopwatch
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,9 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -52,6 +51,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,7 +62,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -70,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.withFrameMillis
 import com.bnyro.clock.R
 import com.bnyro.clock.domain.model.StopwatchEntity
@@ -112,7 +117,8 @@ fun StopwatchScreen(onClickSettings: () -> Unit, stopwatchModel: StopwatchModel)
         onStartNamed = { label -> stopwatchModel.start(context, label) },
         onLap = { stopwatchModel.lap(context, it) },
         onPauseResume = { stopwatchModel.pauseResume(context, it) },
-        onStop = { stopwatchModel.stop(context, it) }
+        onStop = { stopwatchModel.stop(context, it) },
+        onReorder = { from, to -> stopwatchModel.reorder(from, to) }
     )
 }
 
@@ -138,7 +144,8 @@ fun StopwatchScreenContent(
     onStartNamed: (String?) -> Unit,
     onLap: (String) -> Unit,
     onPauseResume: (String) -> Unit,
-    onStop: (String) -> Unit
+    onStop: (String) -> Unit,
+    onReorder: (Int, Int) -> Unit = { _, _ -> }
 ) {
     if (ringMode(rows)) {
         RingStopwatchUi(
@@ -159,7 +166,8 @@ fun StopwatchScreenContent(
             onStartNamed = onStartNamed,
             onLap = onLap,
             onPauseResume = onPauseResume,
-            onStop = onStop
+            onStop = onStop,
+            onReorder = onReorder
         )
     }
 }
@@ -394,25 +402,102 @@ private fun StopwatchListUi(
     onStartNamed: (String?) -> Unit,
     onLap: (String) -> Unit,
     onPauseResume: (String) -> Unit,
-    onStop: (String) -> Unit
+    onStop: (String) -> Unit,
+    onReorder: (Int, Int) -> Unit
 ) {
     var showNewDialog by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val haptics = LocalHapticFeedback.current
+    var localRows by remember { mutableStateOf(rows) }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var dragIndex by remember { mutableStateOf(-1) }
+    LaunchedEffect(rows) {
+        if (draggingId != null) return@LaunchedEffect
+        val byId = rows.associateBy { it.id }
+        val merged = localRows.mapNotNull { byId[it.id] }
+        localRows = if (merged.size == rows.size && merged.isNotEmpty()) {
+            merged
+        } else {
+            rows
+        }
+        if (localRows.isEmpty()) localRows = rows
+    }
     TopBarScaffold(title = stringResource(R.string.stopwatch), onClickSettings) { pv ->
         Box(modifier = Modifier.fillMaxSize().padding(pv)) {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 340.dp),
+            LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 96.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                items(rows, key = { it.id }) { row ->
+                itemsIndexed(localRows, key = { _, row -> row.id }) { _, row ->
+                    val dragging = draggingId == row.id
                     StopwatchCard(
                         row = row,
                         now = now,
                         onLap = { onLap(row.id) },
                         onPauseResume = { onPauseResume(row.id) },
-                        onStop = { onStop(row.id) }
+                        onStop = { onStop(row.id) },
+                        modifier = Modifier
+                            .animateItem()
+                            .zIndex(if (dragging) 1f else 0f)
+                            .graphicsLayer {
+                                translationY = if (dragging) dragOffset else 0f
+                                shadowElevation = if (dragging) 16f else 0f
+                            }
+                            .pointerInput(row.id) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        draggingId = row.id
+                                        dragOffset = 0f
+                                        dragIndex = localRows.indexOfFirst { it.id == row.id }
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragOffset += amount.y
+                                        val height = listState.layoutInfo.visibleItemsInfo
+                                            .firstOrNull { it.key == row.id }
+                                            ?.size
+                                            ?.toFloat()
+                                            ?: return@detectDragGesturesAfterLongPress
+                                        val step = height + 14.dp.toPx()
+                                        while (dragOffset > step / 2 && dragIndex + 1 < localRows.size) {
+                                            val from = dragIndex
+                                            val to = dragIndex + 1
+                                            val mut = localRows.toMutableList()
+                                            val item = mut.removeAt(from)
+                                            mut.add(to, item)
+                                            localRows = mut
+                                            onReorder(from, to)
+                                            dragIndex = to
+                                            dragOffset -= step
+                                        }
+                                        while (dragOffset < -step / 2 && dragIndex > 0) {
+                                            val from = dragIndex
+                                            val to = dragIndex - 1
+                                            val mut = localRows.toMutableList()
+                                            val item = mut.removeAt(from)
+                                            mut.add(to, item)
+                                            localRows = mut
+                                            onReorder(from, to)
+                                            dragIndex = to
+                                            dragOffset += step
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        draggingId = null
+                                        dragOffset = 0f
+                                        dragIndex = -1
+                                    },
+                                    onDragCancel = {
+                                        draggingId = null
+                                        dragOffset = 0f
+                                        dragIndex = -1
+                                    }
+                                )
+                            }
                     )
                 }
             }
@@ -446,17 +531,24 @@ private fun StopwatchCard(
     now: Long,
     onLap: () -> Unit,
     onPauseResume: () -> Unit,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val state = watchState(row)
     val elapsed = row.elapsed(now)
     val name = row.label ?: stringResource(R.string.stopwatch)
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.DragHandle,
+                    contentDescription = stringResource(R.string.reorder_stopwatch, name),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = row.label ?: stringResource(R.string.stopwatch),
                     modifier = Modifier.weight(1f),

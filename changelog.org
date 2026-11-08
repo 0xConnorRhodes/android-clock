@@ -1,5 +1,20 @@
 #+title: clock changelog
 
+* clock: platform live updates for timers/stopwatches; reorder stopwatches; v22
+<2026-11-08 Sun>
+
+Stopwatch and timer ongoing notifications now match the platform clock on Android 16:
+an ongoing chronometer requested as a Live Update (=setRequestPromotedOngoing=)
+so the system draws the elapsed/remaining time large on the promoted shade card
+and as a status-bar chip. New notification channels (=stopwatch_live= /
+=timer_live=, IMPORTANCE_DEFAULT, silent) replace the old LOW/Silent ones
+(importance cannot be raised in place). Multiple running timers promote the one
+with the least time remaining; multiple stopwatches promote the top of the list.
+
+Stopwatches gained a =sortOrder= (Room v15, synced, API =POST /clock/stopwatches=
+appends). Long-press-drag reorders the card list; the top row is the live
+activity. Default remains first-started on top, later ones appended.
+
 * clock: multiple simultaneous stopwatches with optional names; sync + UI; v21
 <2026-11-08 Sat>
 

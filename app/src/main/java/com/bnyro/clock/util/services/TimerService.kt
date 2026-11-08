@@ -43,6 +43,8 @@ import com.bnyro.clock.sync.SyncClock
 import com.bnyro.clock.telemetry.Telemetry
 import com.bnyro.clock.ui.MainActivity
 import com.bnyro.clock.util.AudioDeviceHelper
+import com.bnyro.clock.util.LiveActivities
+import com.bnyro.clock.util.LiveActivities.applyLiveChronometer
 import com.bnyro.clock.util.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -404,17 +406,19 @@ class TimerService : Service() {
         }
         val scheduledObject = timer.asScheduledObject()
         scheduledObject.state.value = WatchState.RUNNING
-        foreground(scheduledObject.id, getNotification(scheduledObject))
         enqueueNew(scheduledObject)
+        promoteToForeground(scheduledObject)
         return START_STICKY
     }
 
     private fun promoteToForeground(preferred: TimerObject?) {
+        val featured = LiveActivities.featuredTimer(timerObjects)
         val target = preferred?.takeIf { !it.ringing }
+            ?: featured
             ?: timerObjects.firstOrNull { !it.ringing }
             ?: timerObjects.firstOrNull()
         val (id, notification) = if (target != null) {
-            target.id to getNotification(target)
+            target.id to getNotification(target, promote = target.id == featured?.id)
         } else {
             PLACEHOLDER_NOTIFICATION_ID to NotificationCompat.Builder(this, NotificationHelper.TIMER_CHANNEL)
                 .setContentTitle(getString(R.string.timer))
@@ -423,6 +427,7 @@ class TimerService : Service() {
                 .build()
         }
         foreground(id, notification)
+        refreshTimerNotifications()
     }
 
     /** startForeground that records failures instead of crashing the service. */
@@ -458,52 +463,42 @@ class TimerService : Service() {
         }
     }
 
-    private fun getNotification(timerObject: TimerObject) = NotificationCompat.Builder(
-        this, NotificationHelper.TIMER_CHANNEL
-    ).setContentTitle(
-        timerObject.label.value?.takeIf { it.isNotBlank() }?.let {
-            getString(
-                if (timerObject.state.value == WatchState.RUNNING) {
-                    R.string.running_named_timer
-                } else {
-                    R.string.paused_named_timer
-                },
-                it
+    /**
+     * the platform clock layout: title is "Timer" (or the timer's name), remaining
+     * time is a countdown chronometer. Only the soonest running timer is
+     * requested as a Live Update so the status-bar chip follows the one with
+     * the least time remaining.
+     */
+    private fun getNotification(timerObject: TimerObject, promote: Boolean = false) =
+        NotificationCompat.Builder(this, NotificationHelper.TIMER_CHANNEL)
+            .setContentTitle(
+                timerObject.label.value?.takeIf { it.isNotBlank() } ?: getString(R.string.timer)
             )
-        } ?: getString(
-            if (timerObject.state.value == WatchState.RUNNING) {
-                R.string.running_timer
-            } else {
-                R.string.paused_timer
-            }
-        )
-    )
-        .setContentIntent(contentIntent)
-        .apply {
-            if (timerObject.state.value == WatchState.RUNNING) {
-                setUsesChronometer(true)
-                setWhen(System.currentTimeMillis() + timerObject.currentPosition.value)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    setChronometerCountDown(true)
-                } else {
+            .setContentIntent(contentIntent)
+            .setSmallIcon(R.drawable.ic_notification)
+            .addAction(stopAction(timerObject)).addAction(pauseResumeAction(timerObject))
+            .addAction(restarttimer(timerObject)).addAction(add5MinAction(timerObject))
+            .apply {
+                val running = timerObject.state.value == WatchState.RUNNING
+                if (!running) {
                     setContentText(
                         DateUtils.formatElapsedTime(
                             (timerObject.currentPosition.value / 1000).toLong()
                         )
                     )
                 }
-            } else {
-                setContentText(
-                    DateUtils.formatElapsedTime(
-                        (timerObject.currentPosition.value / 1000).toLong()
-                    )
+                applyLiveChronometer(
+                    running = running,
+                    countDown = true,
+                    whenMs = System.currentTimeMillis() + timerObject.currentPosition.value
                 )
-                setShowWhen(false)
+                // One Live Update chip per app: only the soonest running timer
+                // requests promotion. Other running timers still tick in the shade.
+                if (running && !promote) {
+                    setRequestPromotedOngoing(false)
+                }
             }
-        }
-        .addAction(stopAction(timerObject)).addAction(pauseResumeAction(timerObject))
-        .addAction(restarttimer(timerObject)).addAction(add5MinAction(timerObject))
-        .setSmallIcon(R.drawable.ic_notification).setOngoing(true).build()
+            .build()
 
     fun invokeChangeListener() {
         onChangeTimers.invoke(timerObjects.toTypedArray())
@@ -568,7 +563,7 @@ class TimerService : Service() {
 
         persist(timerObject)
         invokeChangeListener()
-        updateNotification(timerObject)
+        refreshTimerNotifications()
     }
 
     private fun pause(timerObject: TimerObject) {
@@ -577,7 +572,7 @@ class TimerService : Service() {
         timerObject.state.value = WatchState.PAUSED
         cancelAlarm(timerObject)
         persist(timerObject)
-        updateNotification(timerObject)
+        refreshTimerNotifications()
 
         releaseWakeLockIfIdle()
     }
@@ -588,7 +583,7 @@ class TimerService : Service() {
         scheduleAlarm(timerObject)
         acquireWakeLock()
         persist(timerObject)
-        updateNotification(timerObject)
+        refreshTimerNotifications()
     }
 
     private fun addTime(timerObject: TimerObject, millis: Int) {
@@ -599,7 +594,7 @@ class TimerService : Service() {
             scheduleAlarm(timerObject)
         }
         persist(timerObject)
-        updateNotification(timerObject)
+        refreshTimerNotifications()
     }
 
     private fun restart(timerObject: TimerObject) {
@@ -617,7 +612,7 @@ class TimerService : Service() {
 
         persist(timerObject)
         invokeChangeListener()
-        updateNotification(timerObject)
+        refreshTimerNotifications()
     }
 
     /** The timer ran out: ring and show the finished notification. */
@@ -646,6 +641,7 @@ class TimerService : Service() {
 
         persist(obj)
         invokeChangeListener()
+        refreshTimerNotifications()
 
         // keep a ring-check alarm armed while anything rings: if the process dies
         // mid-ring, it restarts the service, which re-rings from the RINGING row
@@ -666,18 +662,34 @@ class TimerService : Service() {
     /** Ringing ended: re-attach the foreground notification to a live timer (if any). */
     private fun demoteRingingForeground() {
         if (timerObjects.any { it.ringing }) return
-        val active = timerObjects.firstOrNull() ?: return
-        foreground(active.id, getNotification(active))
+        refreshTimerNotifications()
+        val featured = LiveActivities.featuredTimer(timerObjects)
+        val active = featured ?: timerObjects.firstOrNull() ?: return
+        foreground(active.id, getNotification(active, promote = active.id == featured?.id))
     }
 
-    private fun updateNotification(timerObject: TimerObject) {
+    /**
+     * Re-post every non-ringing timer so promotion sticks to the soonest
+     * remaining one after pause/resume/+time/new timer.
+     */
+    private fun refreshTimerNotifications() {
+        val featuredId = LiveActivities.featuredTimer(timerObjects)?.id
+        for (obj in timerObjects) {
+            if (obj.ringing) continue
+            updateNotification(obj, promote = obj.id == featuredId)
+        }
+    }
+
+    private fun updateNotification(timerObject: TimerObject, promote: Boolean? = null) {
         if (timerObject.ringing) return
         if (ActivityCompat.checkSelfPermission(
                 this, Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
         ) {
+            val shouldPromote = promote
+                ?: (LiveActivities.featuredTimer(timerObjects)?.id == timerObject.id)
             NotificationManagerCompat.from(this)
-                .notify(timerObject.id, getNotification(timerObject))
+                .notify(timerObject.id, getNotification(timerObject, promote = shouldPromote))
         }
     }
 
@@ -826,7 +838,7 @@ class TimerService : Service() {
         timerObjects.firstOrNull { it.id == id }?.let {
             it.label.value = newLabel
             persist(it)
-            updateNotification(it)
+            refreshTimerNotifications()
         }
     }
 
@@ -946,12 +958,12 @@ class TimerService : Service() {
         )
         timerObjects.add(obj)
         when {
-            row.state == TimerStates.PAUSED -> updateNotification(obj)
+            row.state == TimerStates.PAUSED -> refreshTimerNotifications()
             endsAt <= now -> expire(obj, "restore")
             else -> {
                 scheduleAlarm(obj)
                 acquireWakeLock()
-                updateNotification(obj)
+                refreshTimerNotifications()
             }
         }
         return true
@@ -991,7 +1003,7 @@ class TimerService : Service() {
                 if (!obj.ringing && obj.endsAt <= now) expire(obj, "apply_row")
             }
         }
-        updateNotification(obj)
+        refreshTimerNotifications()
     }
 
     override fun onDestroy() {

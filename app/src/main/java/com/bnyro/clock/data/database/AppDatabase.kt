@@ -39,7 +39,7 @@ import com.bnyro.clock.sync.SyncState
         SyncState::class,
         SyncAck::class
     ],
-    version = 14,
+    version = 15,
     autoMigrations = [
         AutoMigration(
             from = 2,
@@ -158,6 +158,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // list order for the stopwatch screen + live activity (top of list)
+                db.execSQL(
+                    "ALTER TABLE `stopwatch` ADD COLUMN `sortOrder` INTEGER NOT NULL DEFAULT 0"
+                )
+                // preserve creation order (rowid) so the first-started stays on top
+                db.execSQL(
+                    "UPDATE `stopwatch` SET `sortOrder` = (" +
+                        "SELECT COUNT(*) FROM `stopwatch` AS s2 WHERE s2.rowid < `stopwatch`.rowid)"
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val targetContext = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -185,7 +199,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_7_8,
                         MIGRATION_11_12,
                         MIGRATION_12_13,
-                        MIGRATION_13_14
+                        MIGRATION_13_14,
+                        MIGRATION_14_15
                     )
                     .build()
                 INSTANCE = instance

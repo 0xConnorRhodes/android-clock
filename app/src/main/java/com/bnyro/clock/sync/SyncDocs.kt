@@ -174,8 +174,9 @@ object SyncDocs {
             .putNullable("startedAt", stopwatch.startedAt?.let { SyncClock.toServer(it) })
             .put("accumulatedMs", stopwatch.accumulatedMs)
             .put("laps", JSONArray(StopwatchEntity.lapsFromString(stopwatch.laps)))
+            .put("sortOrder", stopwatch.sortOrder)
 
-    fun stopwatchFromDoc(doc: JSONObject): StopwatchEntity {
+    fun stopwatchFromDoc(doc: JSONObject, existing: StopwatchEntity? = null): StopwatchEntity {
         val m = meta(doc)
         return StopwatchEntity(
             id = m.id,
@@ -184,6 +185,7 @@ object SyncDocs {
             startedAt = doc.longOrNull("startedAt")?.let { SyncClock.toLocal(it) },
             accumulatedMs = doc.longOrNull("accumulatedMs") ?: 0L,
             laps = StopwatchEntity.lapsToString(doc.optJSONArray("laps").toLongList().orEmpty()),
+            sortOrder = doc.intOrNull("sortOrder") ?: existing?.sortOrder ?: 0,
             updatedAt = m.updatedAt,
             deleted = m.deleted,
             dirty = false,

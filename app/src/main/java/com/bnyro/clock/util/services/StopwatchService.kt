@@ -26,6 +26,8 @@ import com.bnyro.clock.domain.model.StopwatchStates
 import com.bnyro.clock.domain.model.WatchState
 import com.bnyro.clock.sync.SyncClock
 import com.bnyro.clock.ui.MainActivity
+import com.bnyro.clock.util.LiveActivities
+import com.bnyro.clock.util.LiveActivities.applyLiveChronometer
 import com.bnyro.clock.util.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,14 +56,16 @@ class StopwatchService : Service() {
     private var notificationPermission = true
     private lateinit var contentIntent: PendingIntent
 
-    /** Notification actions have no target id: they act on the only active stopwatch. */
+    /** Actions target the extra id, falling back to the featured (top-of-list) stopwatch. */
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (rows.size != 1) return
-            val row = rows.first()
+            val id = intent.getStringExtra(ID_EXTRA_KEY)
+                ?: LiveActivities.featuredStopwatch(rows)?.id
+                ?: return
             when (intent.getStringExtra(ACTION_EXTRA_KEY)) {
-                ACTION_PAUSE_RESUME -> scope.launch { pauseResume(row.id) }
-                ACTION_STOP -> scope.launch { stop(row.id) }
+                ACTION_PAUSE_RESUME -> scope.launch { pauseResume(id) }
+                ACTION_STOP -> scope.launch { stop(id) }
+                ACTION_LAP -> scope.launch { lap(id) }
             }
         }
     }
@@ -172,6 +176,18 @@ class StopwatchService : Service() {
         save(row.copy(state = StopwatchStates.IDLE, startedAt = null, deleted = true))
     }
 
+    private suspend fun lap(id: String) {
+        val row = stopwatchRepository.findByUuid(id) ?: return
+        if (row.state == StopwatchStates.IDLE) return
+        save(
+            row.copy(
+                laps = StopwatchEntity.lapsToString(
+                    StopwatchEntity.lapsFromString(row.laps) + row.elapsed(System.currentTimeMillis())
+                )
+            )
+        )
+    }
+
     private suspend fun save(row: StopwatchEntity) {
         val stamp = SyncClock.now()
         runCatching { stopwatchRepository.saveLocal(row.copy(updatedAt = stamp)) }
@@ -188,64 +204,56 @@ class StopwatchService : Service() {
     }
 
     @SuppressLint("DefaultLocale")
-    private fun getNotification(): Notification = when {
-        rows.isEmpty() -> NotificationCompat.Builder(this, NotificationHelper.STOPWATCH_CHANNEL)
-            .setContentTitle(getText(R.string.stopwatch))
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentIntent(contentIntent)
-            .setShowWhen(false)
-            .build()
-        rows.size == 1 -> singleNotification(rows.first())
-        else -> summaryNotification(rows)
+    private fun getNotification(): Notification {
+        val featured = LiveActivities.featuredStopwatch(rows)
+            ?: return NotificationCompat.Builder(this, NotificationHelper.STOPWATCH_CHANNEL)
+                .setContentTitle(getText(R.string.stopwatch))
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentIntent(contentIntent)
+                .setShowWhen(false)
+                .build()
+        return singleNotification(featured)
     }
 
+    /**
+     * the platform clock layout: app name "Clock", title "Stopwatch" (or the
+     * stopwatch's name), large ticking chronometer via Live Update promotion.
+     * When several run, the top-of-list row is the one promoted; others are
+     * named in the subtitle.
+     */
     @SuppressLint("DefaultLocale")
     private fun singleNotification(row: StopwatchEntity): Notification {
         val state = row.watchState()
         val elapsed = row.elapsed(System.currentTimeMillis())
+        val title = row.label?.takeIf { it.isNotBlank() } ?: getString(R.string.stopwatch)
+        val running = state == WatchState.RUNNING
         return NotificationCompat.Builder(this, NotificationHelper.STOPWATCH_CHANNEL)
-            .setContentTitle(
-                getText(
-                    when (state) {
-                        WatchState.RUNNING -> R.string.running_stopwatch
-                        WatchState.PAUSED -> R.string.paused_stopwatch
-                        WatchState.IDLE -> R.string.stopwatch
-                    }
-                )
-            )
+            .setContentTitle(title)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(contentIntent)
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .apply {
+                if (rows.size > 1) {
+                    setContentText(getString(R.string.n_stopwatches_running, rows.size))
+                } else if (state == WatchState.PAUSED) {
+                    setContentText(
+                        getString(R.string.paused) + " · " +
+                            DateUtils.formatElapsedTime(elapsed / 1000)
+                    )
+                } else if (state == WatchState.IDLE) {
+                    setContentText(getText(R.string.stopwatch))
+                }
                 if (state != WatchState.IDLE) {
-                    addAction(stopAction())
-                    addAction(pauseResumeAction(state))
+                    addAction(stopAction(row.id))
+                    addAction(pauseResumeAction(state, row.id))
+                    if (running) addAction(lapAction(row.id))
                 }
             }
-            .apply {
-                when (state) {
-                    WatchState.RUNNING -> {
-                        setUsesChronometer(true)
-                        setWhen(System.currentTimeMillis() - elapsed)
-                    }
-                    WatchState.PAUSED -> {
-                        setContentText(DateUtils.formatElapsedTime(elapsed / 1000))
-                        setShowWhen(false)
-                    }
-                    WatchState.IDLE -> setShowWhen(false)
-                }
-            }
-            .build()
-    }
-
-    private fun summaryNotification(rows: List<StopwatchEntity>): Notification {
-        val names = rows.map { it.label ?: getString(R.string.stopwatch) }
-        return NotificationCompat.Builder(this, NotificationHelper.STOPWATCH_CHANNEL)
-            .setContentTitle(getString(R.string.n_stopwatches_running, rows.size))
-            .setContentText(names.joinToString(", "))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(names.joinToString(", ")))
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentIntent(contentIntent)
-            .setShowWhen(false)
+            .applyLiveChronometer(
+                running = running,
+                countDown = false,
+                whenMs = System.currentTimeMillis() - elapsed
+            )
             .build()
     }
 
@@ -255,29 +263,31 @@ class StopwatchService : Service() {
         else -> WatchState.IDLE
     }
 
-    private fun getAction(title: String, requestCode: Int, action: String) =
+    private fun getAction(title: String, requestCode: Int, action: String, id: String) =
         NotificationCompat.Action.Builder(
             null,
             title,
             PendingIntent.getBroadcast(
                 this,
                 requestCode,
-                Intent(STOPWATCH_INTENT_ACTION).setPackage(packageName).putExtra(
-                    ACTION_EXTRA_KEY,
-                    action
-                ),
+                Intent(STOPWATCH_INTENT_ACTION).setPackage(packageName)
+                    .putExtra(ACTION_EXTRA_KEY, action)
+                    .putExtra(ID_EXTRA_KEY, id),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         ).build()
 
-    private fun stopAction() =
-        getAction(getString(R.string.stop), STOP_ACTION_REQUEST_CODE, ACTION_STOP)
+    private fun stopAction(id: String) =
+        getAction(getString(R.string.stop), STOP_ACTION_REQUEST_CODE, ACTION_STOP, id)
 
-    private fun pauseResumeAction(state: WatchState): NotificationCompat.Action {
+    private fun pauseResumeAction(state: WatchState, id: String): NotificationCompat.Action {
         val text =
             if (state == WatchState.RUNNING) getString(R.string.pause) else getString(R.string.resume)
-        return getAction(text, PAUSE_RESUME_ACTION_REQUEST_CODE, ACTION_PAUSE_RESUME)
+        return getAction(text, PAUSE_RESUME_ACTION_REQUEST_CODE, ACTION_PAUSE_RESUME, id)
     }
+
+    private fun lapAction(id: String) =
+        getAction(getString(R.string.lap), LAP_ACTION_REQUEST_CODE, ACTION_LAP, id)
 
     private val binder = LocalBinder()
     override fun onBind(intent: Intent) = binder
@@ -289,14 +299,17 @@ class StopwatchService : Service() {
     companion object {
         const val STOPWATCH_INTENT_ACTION = "com.bnyro.clock.STOPWATCH_ACTION"
         const val ACTION_EXTRA_KEY = "action"
+        const val ID_EXTRA_KEY = "id"
         const val ACTION_PAUSE_RESUME = "pause_resume"
         const val ACTION_STOP = "stop"
+        const val ACTION_LAP = "lap"
 
         /** Started by sync / the kicker to project stopwatches started elsewhere. */
         const val ACTION_SYNC = "com.bnyro.clock.STOPWATCH_SYNC"
 
         const val STOP_ACTION_REQUEST_CODE = 6
         const val PAUSE_RESUME_ACTION_REQUEST_CODE = 7
+        const val LAP_ACTION_REQUEST_CODE = 9
 
         private const val NOTIFICATION_ID = 1
 

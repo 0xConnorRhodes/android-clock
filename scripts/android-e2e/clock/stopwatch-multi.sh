@@ -74,15 +74,15 @@ import sqlite3, sys, time
 db = sys.argv[1]
 now = int(time.time() * 1000)
 rows = [
-    ("e2e-walk-00000001",  "walk",    "running", now - 2*3600_000 - 5*60_000),
-    ("e2e-stretch-0000001", "stretch", "running", now - 41*60_000 - 5_000),
+    ("e2e-walk-00000001",  "walk",    "running", now - 2*3600_000 - 5*60_000, 0),
+    ("e2e-stretch-0000001", "stretch", "running", now - 41*60_000 - 5_000, 1),
 ]
 con = sqlite3.connect(db)
-for rid, label, state, started in rows:
+for rid, label, state, started, order in rows:
     con.execute(
-        "insert into stopwatch (id,label,state,startedAt,accumulatedMs,laps,updatedAt,deleted,dirty,originDevice) "
-        "values (?,?,?,?,?,?,?,?,?,?)",
-        (rid, label, state, started, 0, "", 1, 0, 0, "api"),
+        "insert into stopwatch (id,label,state,startedAt,accumulatedMs,laps,updatedAt,deleted,dirty,originDevice,sortOrder) "
+        "values (?,?,?,?,?,?,?,?,?,?,?)",
+        (rid, label, state, started, 0, "", 1, 0, 0, "api", order),
     )
 con.commit()
 n = con.execute("select count(*) from stopwatch").fetchone()[0]

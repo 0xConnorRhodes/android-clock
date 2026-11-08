@@ -11,8 +11,14 @@ import com.bnyro.clock.R
 import com.bnyro.clock.util.receivers.DeleteNotificationChannelReceiver
 
 object NotificationHelper {
-    const val STOPWATCH_CHANNEL = "stopwatch"
-    const val TIMER_CHANNEL = "timer"
+    /**
+     * Ongoing stopwatch/timer channels. New ids: existing `stopwatch`/`timer`
+     * channels were IMPORTANCE_LOW (Silent section) and importance cannot be
+     * raised. DEFAULT + no sound matches the platform clock: prominent, not noisy.
+     * Live Updates require importance above MIN.
+     */
+    const val STOPWATCH_CHANNEL = "stopwatch_live"
+    const val TIMER_CHANNEL = "timer_live"
     const val TIMER_FINISHED_CHANNEL = "timer_finished"
     const val ALARM_CHANNEL = "alarm"
     const val MISSED_ALARM_CHANNEL = "missed_alarm"
@@ -64,15 +70,19 @@ object NotificationHelper {
         val channels = listOf(
             NotificationChannelCompat.Builder(
                 STOPWATCH_CHANNEL,
-                NotificationManagerCompat.IMPORTANCE_LOW
+                NotificationManagerCompat.IMPORTANCE_DEFAULT
             )
                 .setName(context.getString(R.string.stopwatch))
+                .setSound(null, null)
+                .setVibrationEnabled(false)
                 .build(),
             NotificationChannelCompat.Builder(
                 TIMER_CHANNEL,
-                NotificationManagerCompat.IMPORTANCE_LOW
+                NotificationManagerCompat.IMPORTANCE_DEFAULT
             )
                 .setName(context.getString(R.string.timer))
+                .setSound(null, null)
+                .setVibrationEnabled(false)
                 .build(),
             NotificationChannelCompat.Builder(
                 TIMER_FINISHED_CHANNEL,

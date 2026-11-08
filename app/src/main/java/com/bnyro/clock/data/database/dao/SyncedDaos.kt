@@ -47,10 +47,10 @@ interface TimersDao {
 @Dao
 interface StopwatchDao {
     /** All live rows (no tombstones): UI + [StopwatchService] project these. */
-    @Query("SELECT * FROM stopwatch WHERE deleted = 0")
+    @Query("SELECT * FROM stopwatch WHERE deleted = 0 ORDER BY sortOrder ASC, id ASC")
     suspend fun getAll(): List<StopwatchEntity>
 
-    @Query("SELECT * FROM stopwatch WHERE deleted = 0")
+    @Query("SELECT * FROM stopwatch WHERE deleted = 0 ORDER BY sortOrder ASC, id ASC")
     fun getAllStream(): Flow<List<StopwatchEntity>>
 
     @Query("SELECT * FROM stopwatch WHERE id = :id AND deleted = 0")

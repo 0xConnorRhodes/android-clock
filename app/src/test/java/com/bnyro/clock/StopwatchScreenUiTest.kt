@@ -2,6 +2,7 @@ package com.bnyro.clock
 
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
@@ -34,13 +35,15 @@ class StopwatchScreenUiTest {
     @get:Rule val rule = createComposeRule()
 
     private val now = System.currentTimeMillis()
-    private fun running(id: String, label: String?, startedAgoMs: Long) = StopwatchEntity(
-        id = id,
-        label = label,
-        state = StopwatchStates.RUNNING,
-        startedAt = now - startedAgoMs,
-        updatedAt = 1
-    )
+    private fun running(id: String, label: String?, startedAgoMs: Long, sortOrder: Int = 0) =
+        StopwatchEntity(
+            id = id,
+            label = label,
+            state = StopwatchStates.RUNNING,
+            startedAt = now - startedAgoMs,
+            sortOrder = sortOrder,
+            updatedAt = 1
+        )
 
     private fun setContent(rows: List<StopwatchEntity>) {
         rule.setContent {
@@ -129,5 +132,25 @@ class StopwatchScreenUiTest {
         rule.onNode(hasSetTextAction(), useUnmergedTree = true).performTextInput("stretch")
         rule.onAllNodesWithText("Start", useUnmergedTree = true).onFirst().performClick()
         rule.runOnIdle { assertTrue("stretch" == started) }
+    }
+
+    @Test
+    fun listShowsDragHandlesAndSortOrder() {
+        setContent(
+            listOf(
+                running("uuid-1", "walk", 90_000, sortOrder = 0),
+                running("uuid-2", "laundry", 30_000, sortOrder = 1)
+            )
+        )
+        assertTrue(hasText("walk"))
+        assertTrue(hasText("laundry"))
+        assertTrue(
+            rule.onAllNodesWithContentDescription("Reorder walk", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        )
+        assertTrue(
+            rule.onAllNodesWithContentDescription("Reorder laundry", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        )
     }
 }

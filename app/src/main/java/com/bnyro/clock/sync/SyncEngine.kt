@@ -62,7 +62,7 @@ object SyncEngine {
                         val repo = container.stopwatchRepository
                         val local = repo.findByUuid(m.id)
                         if (wins(m, local?.updatedAt, local?.originDevice)) {
-                            repo.saveRemote(SyncDocs.stopwatchFromDoc(doc))
+                            repo.saveRemote(SyncDocs.stopwatchFromDoc(doc, local))
                             applied.stopwatches = true
                             acks.add(SyncAck(m.type, m.id, m.updatedAt))
                         }

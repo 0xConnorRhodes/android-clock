@@ -73,6 +73,11 @@ class StopwatchRepository(
     suspend fun getAll(): List<StopwatchEntity> = withContext(Dispatchers.IO) { dao.getAll() }
     suspend fun findByUuid(id: String) = withContext(Dispatchers.IO) { dao.findByUuid(id) }
 
+    /** Next list position so a newly created stopwatch appends below existing ones. */
+    suspend fun nextSortOrder(): Int = withContext(Dispatchers.IO) {
+        (dao.getAll().maxOfOrNull { it.sortOrder } ?: -1) + 1
+    }
+
     /** Local write; the caller sets [StopwatchEntity.updatedAt] (see [TimerRepository.saveLocal]). */
     suspend fun saveLocal(stopwatch: StopwatchEntity) = withContext(Dispatchers.IO) {
         dao.upsert(stopwatch.copy(dirty = true, originDevice = SyncClock.load(syncDao)))
