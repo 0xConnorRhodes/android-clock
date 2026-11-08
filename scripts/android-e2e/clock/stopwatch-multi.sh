@@ -125,9 +125,11 @@ e2e_tap_text "Stop stretch"
 i=0
 while e2e_text_on_screen "stretch" && [ "$i" -lt 10 ]; do sleep 1; i=$((i + 1)); done
 [ "$i" -lt 10 ] || { echo "scenario: stretch card did not disappear" >&2; exit 1; }
-# ring mode: the list FAB is gone, the big play/pause button shows Resume
+# ring mode: the big play/pause button carries the exact desc "Resume" (the
+# list card's would be "Resume Stopwatch"), and the list FAB text is gone
 i=0
-until [ "$(e2e_dump | grep -c 'New stopwatch')" = "0" ] && e2e_text_on_screen "Resume"; do
+until e2e_dump | grep -q 'content-desc="Resume"' \
+    && ! e2e_dump | grep -q 'text="New stopwatch"'; do
     [ "$i" -lt 10 ] || { echo "scenario: never returned to ring mode" >&2; exit 1; }
     sleep 1; i=$((i + 1))
 done
