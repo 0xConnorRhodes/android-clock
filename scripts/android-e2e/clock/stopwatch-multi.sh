@@ -28,12 +28,13 @@ adb_e shell svc power stayon true
 adb_e shell input keyevent KEYCODE_WAKEUP
 adb_e shell cmd statusbar collapse >/dev/null 2>&1 || true
 
-# first launch: create the Room database, dismiss the permission pager
+# first launch: create the Room database, dismiss the (multi-page) permission pager
 e2e_launch "$PKG"
 i=0
-while [ "$i" -lt 8 ]; do
+while [ "$i" -lt 20 ]; do
     if e2e_text_on_screen "Maybe later"; then
         e2e_tap_text "Maybe later"
+    elif e2e_text_on_screen "Alarm"; then
         break
     fi
     sleep 1
