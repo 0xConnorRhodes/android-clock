@@ -39,7 +39,8 @@ while [ "$i" -lt 8 ]; do
     sleep 1
     i=$((i + 1))
 done
-sleep 2
+e2e_wait_text "Alarm" 20   # home screen (alarm tab) is up
+e2e_wait_text "Stopwatch" 10  # bottom tab row
 
 # ---------------------------------------------------------------- legacy singleton (unnamed)
 e2e_tap_text "Stopwatch"          # bottom tab
