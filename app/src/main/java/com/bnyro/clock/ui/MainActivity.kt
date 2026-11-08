@@ -42,30 +42,14 @@ class MainActivity : ComponentActivity() {
 
     lateinit var stopwatchService: StopwatchService
 
+    // Stopwatches live in the synced Room table; the model reads it directly. Binding only
+    // keeps the projection service (notifications) alive while the app is open.
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(className: ComponentName, service: IBinder) {
-            val binder = (service as StopwatchService.LocalBinder)
-            stopwatchService = binder.getService()
-            stopwatchModel.state = stopwatchService.state
-            stopwatchModel.currentPosition = stopwatchService.currentPosition
-
-            stopwatchService.onStateChange = {
-                stopwatchModel.state = it
-            }
-            stopwatchService.onPositionChange = {
-                stopwatchModel.currentPosition = it
-            }
-            stopwatchModel.setLaps(stopwatchService.laps)
-            stopwatchService.onLapsChange = {
-                runOnUiThread { stopwatchModel.setLaps(it) }
-            }
+            stopwatchService = (service as StopwatchService.LocalBinder).getService()
         }
 
-        override fun onServiceDisconnected(p0: ComponentName?) {
-            stopwatchService.onStateChange = {}
-            stopwatchService.onPositionChange = {}
-            stopwatchService.onLapsChange = {}
-        }
+        override fun onServiceDisconnected(p0: ComponentName?) {}
     }
 
     lateinit var timerService: TimerService

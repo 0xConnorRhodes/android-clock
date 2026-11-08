@@ -1,84 +1,130 @@
 package com.bnyro.clock.presentation.screens.stopwatch.model
 
+import android.app.Application
 import android.content.Context
-import android.content.Intent
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.ViewModel
-import com.bnyro.clock.domain.model.TimeObject
-import com.bnyro.clock.domain.model.WatchState
-import com.bnyro.clock.util.TimeHelper
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.bnyro.clock.App
+import com.bnyro.clock.domain.model.StopwatchEntity
+import com.bnyro.clock.domain.model.StopwatchStates
+import com.bnyro.clock.domain.repository.StopwatchRepository
+import com.bnyro.clock.sync.SyncClock
+import com.bnyro.clock.util.services.ServiceKicker
 import com.bnyro.clock.util.services.StopwatchService
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
-class StopwatchModel : ViewModel() {
+/**
+ * Multi-stopwatch view model: observes the (synced) stopwatch table directly instead of the
+ * service - every action is a repository write the service projects. [rows] holds every live
+ * (non-deleted) stopwatch; a row that is idle has been stopped/reset.
+ */
+class StopwatchModel(application: Application) : AndroidViewModel(application) {
+    private val repository: StopwatchRepository by lazy {
+        (application as App).container.stopwatchRepository
+    }
+
+    val rows: StateFlow<List<StopwatchEntity>> = repository.stream()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** The legacy unnamed singleton row, when it exists. */
+    fun defaultRow(): StopwatchEntity? = rows.value.firstOrNull { it.id == StopwatchEntity.ID }
+
     /**
-     * List of laps with overall time <> lap time
+     * Ring (single big stopwatch) UI iff the legacy unnamed default is the only row that
+     * exists - running, paused or freshly reset. Everything else shows the list UI.
      */
-    val rememberedTimeStamps = mutableStateListOf<Pair<TimeObject, TimeObject>>()
-    var currentPosition by mutableLongStateOf(0L)
-    var state: WatchState by mutableStateOf(WatchState.IDLE)
-
-    private fun startStopwatch(context: Context) {
-        val intent = Intent(context, StopwatchService::class.java)
-        ContextCompat.startForegroundService(context, intent)
-
-        rememberedTimeStamps.clear()
-        val startIntent = Intent(StopwatchService.STOPWATCH_INTENT_ACTION).setPackage(context.packageName).putExtra(
-            StopwatchService.ACTION_EXTRA_KEY,
-            StopwatchService.ACTION_START
-        )
-        context.sendBroadcast(startIntent)
+    fun ringMode(): Boolean {
+        val all = rows.value
+        return all.isEmpty() || (all.size == 1 && all.first().id == StopwatchEntity.ID)
     }
 
-    fun onLapClicked(context: Context) {
-        val overallTime = TimeHelper.millisToTime(currentPosition.toLong())
-        if (rememberedTimeStamps.isNotEmpty()) {
-            val lastLap = rememberedTimeStamps.last()
-            rememberedTimeStamps.add(Pair(overallTime, overallTime - lastLap.first))
-        } else {
-            rememberedTimeStamps.add(Pair(overallTime, overallTime))
-        }
-        // laps live in the (synced) stopwatch row; the service echoes them back via setLaps
-        val lapIntent = Intent(StopwatchService.STOPWATCH_INTENT_ACTION).setPackage(context.packageName).putExtra(
-            StopwatchService.ACTION_EXTRA_KEY,
-            StopwatchService.ACTION_LAP
-        )
-        context.sendBroadcast(lapIntent)
-    }
+    fun newId(): String = java.util.UUID.randomUUID().toString()
 
-    /** Rebuild the lap list from the service's lap totals (local or synced from elsewhere). */
-    fun setLaps(laps: List<Long>) {
-        val stamps = laps.mapIndexed { index, total ->
-            val overall = TimeHelper.millisToTime(total)
-            val previous = laps.getOrNull(index - 1)?.let { TimeHelper.millisToTime(it) }
-            Pair(overall, if (previous == null) overall else overall - previous)
-        }
-        rememberedTimeStamps.clear()
-        rememberedTimeStamps.addAll(stamps)
-    }
-
-    fun pauseResumeStopwatch(context: Context) {
-        when (state) {
-            WatchState.IDLE -> startStopwatch(context)
-            else -> {
-                val pauseResumeIntent = Intent(StopwatchService.STOPWATCH_INTENT_ACTION).setPackage(context.packageName).putExtra(
-                    StopwatchService.ACTION_EXTRA_KEY,
-                    StopwatchService.ACTION_PAUSE_RESUME
+    /** Start (or resume) a stopwatch. [label] names it; null/blank = unnamed. */
+    fun start(context: Context, label: String?, id: String = newId()) {
+        val now = System.currentTimeMillis()
+        viewModelScope.launch {
+            val row = repository.findByUuid(id)
+            val next = when {
+                row == null -> StopwatchEntity(
+                    id = id,
+                    label = label?.takeIf { it.isNotBlank() },
+                    state = StopwatchStates.RUNNING,
+                    startedAt = now
                 )
-                context.sendBroadcast(pauseResumeIntent)
+                row.state == StopwatchStates.PAUSED -> row.copy(
+                    state = StopwatchStates.RUNNING,
+                    startedAt = now
+                )
+                row.state == StopwatchStates.IDLE -> row.copy(
+                    state = StopwatchStates.RUNNING,
+                    startedAt = now,
+                    accumulatedMs = 0,
+                    laps = ""
+                )
+                else -> return@launch // already running
             }
+            save(context, next)
         }
     }
 
-    fun stopStopwatch(context: Context) {
-        val stopIntent = Intent(StopwatchService.STOPWATCH_INTENT_ACTION).setPackage(context.packageName).putExtra(
-            StopwatchService.ACTION_EXTRA_KEY,
-            StopwatchService.ACTION_STOP
-        )
-        context.sendBroadcast(stopIntent)
+    fun pauseResume(context: Context, id: String) {
+        viewModelScope.launch {
+            val row = repository.findByUuid(id) ?: return@launch
+            val next = when (row.state) {
+                StopwatchStates.RUNNING -> row.copy(
+                    state = StopwatchStates.PAUSED,
+                    startedAt = null,
+                    accumulatedMs = row.elapsed(System.currentTimeMillis())
+                )
+                StopwatchStates.PAUSED -> row.copy(
+                    state = StopwatchStates.RUNNING,
+                    startedAt = System.currentTimeMillis()
+                )
+                else -> return@launch
+            }
+            save(context, next)
+        }
+    }
+
+    fun lap(context: Context, id: String) {
+        viewModelScope.launch {
+            val row = repository.findByUuid(id) ?: return@launch
+            if (row.state == StopwatchStates.IDLE) return@launch
+            save(context, row.copy(laps = StopwatchEntity.lapsToString(
+                StopwatchEntity.lapsFromString(row.laps) + row.elapsed(System.currentTimeMillis())
+            )))
+        }
+    }
+
+    /** Stop = remove the stopwatch (tombstone, like the API's `stop`). */
+    fun stop(context: Context, id: String) {
+        viewModelScope.launch {
+            val row = repository.findByUuid(id) ?: return@launch
+            save(
+                context,
+                row.copy(state = StopwatchStates.IDLE, startedAt = null, deleted = true)
+            )
+        }
+    }
+
+    /** Legacy behavior for the unnamed default: reset back to a fresh idle row. */
+    fun reset(context: Context, id: String) {
+        viewModelScope.launch {
+            val row = repository.findByUuid(id) ?: return@launch
+            save(
+                context,
+                row.copy(state = StopwatchStates.IDLE, startedAt = null, accumulatedMs = 0, laps = "")
+            )
+        }
+    }
+
+    private suspend fun save(context: Context, row: StopwatchEntity) {
+        repository.saveLocal(row.copy(updatedAt = SyncClock.now()))
+        // make sure the projection service is alive to show the notification
+        if (!StopwatchService.isAlive) ServiceKicker.kickStopwatch(context)
     }
 }

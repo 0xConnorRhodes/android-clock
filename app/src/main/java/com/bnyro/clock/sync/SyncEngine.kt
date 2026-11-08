@@ -9,6 +9,7 @@ import com.bnyro.clock.domain.usecase.CreateUpdateDeleteAlarmUseCase
 import com.bnyro.clock.telemetry.Telemetry
 import com.bnyro.clock.util.services.RingingOccurrence
 import com.bnyro.clock.util.services.ServiceKicker
+import com.bnyro.clock.util.services.StopwatchService
 import com.bnyro.clock.util.services.TimerService
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
@@ -26,6 +27,7 @@ object SyncEngine {
 
     private class Applied {
         var timers = false
+        var stopwatches = false
     }
 
     /** Result of [apply]: winning docs as acks, plus docs that threw while applying.
@@ -58,9 +60,10 @@ object SyncEngine {
                     }
                     SyncDocs.STOPWATCH -> {
                         val repo = container.stopwatchRepository
-                        val local = repo.get()
+                        val local = repo.findByUuid(m.id)
                         if (wins(m, local?.updatedAt, local?.originDevice)) {
                             repo.saveRemote(SyncDocs.stopwatchFromDoc(doc))
+                            applied.stopwatches = true
                             acks.add(SyncAck(m.type, m.id, m.updatedAt))
                         }
                     }
@@ -96,6 +99,7 @@ object SyncEngine {
         }
 
         if (applied.timers) ensureTimerService(context)
+        if (applied.stopwatches) ensureStopwatchService(context)
         Telemetry.event("apply", mapOf("docs" to docs.size, "applied" to acks.size, "failed" to failed))
         return ApplyOutcome(acks, failed)
     }
@@ -160,5 +164,10 @@ object SyncEngine {
      * when a background start is refused. */
     private fun ensureTimerService(context: Context) {
         if (!TimerService.isAlive) ServiceKicker.kickTimer(context)
+    }
+
+    /** Same for stopwatches (StopwatchService projects the whole table). */
+    private fun ensureStopwatchService(context: Context) {
+        if (!StopwatchService.isAlive) ServiceKicker.kickStopwatch(context)
     }
 }

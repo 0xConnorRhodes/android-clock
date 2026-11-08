@@ -69,8 +69,9 @@ class StopwatchRepository(
     private val syncDao: SyncDao,
     private val onLocalChange: () -> Unit
 ) {
-    fun stream(): Flow<StopwatchEntity?> = dao.stream()
-    suspend fun get() = withContext(Dispatchers.IO) { dao.get() }
+    fun stream(): Flow<List<StopwatchEntity>> = dao.getAllStream()
+    suspend fun getAll(): List<StopwatchEntity> = withContext(Dispatchers.IO) { dao.getAll() }
+    suspend fun findByUuid(id: String) = withContext(Dispatchers.IO) { dao.findByUuid(id) }
 
     /** Local write; the caller sets [StopwatchEntity.updatedAt] (see [TimerRepository.saveLocal]). */
     suspend fun saveLocal(stopwatch: StopwatchEntity) = withContext(Dispatchers.IO) {

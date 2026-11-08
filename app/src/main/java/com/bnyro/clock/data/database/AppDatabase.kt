@@ -39,7 +39,7 @@ import com.bnyro.clock.sync.SyncState
         SyncState::class,
         SyncAck::class
     ],
-    version = 13,
+    version = 14,
     autoMigrations = [
         AutoMigration(
             from = 2,
@@ -151,6 +151,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // multiple stopwatches: label column; ids were already free-form text
+                db.execSQL("ALTER TABLE `stopwatch` ADD COLUMN `label` TEXT DEFAULT NULL")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val targetContext = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -177,7 +184,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_7_8,
                         MIGRATION_11_12,
-                        MIGRATION_12_13
+                        MIGRATION_12_13,
+                        MIGRATION_13_14
                     )
                     .build()
                 INSTANCE = instance

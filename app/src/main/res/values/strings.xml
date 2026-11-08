@@ -16,6 +16,10 @@
     <string name="finished_named_timer">%1$s timer finished</string>
     <string name="running_stopwatch">Stopwatch is running</string>
     <string name="paused_stopwatch">Stopwatch is paused</string>
+    <string name="n_stopwatches_running">%1$d stopwatches running</string>
+    <string name="new_stopwatch">New stopwatch</string>
+    <string name="stopwatch_name_hint">Name (optional)</string>
+    <string name="paused">Paused</string>
     <!-- Actions -->
     <string name="timezones">Time zones</string>
     <string name="search">Search</string>

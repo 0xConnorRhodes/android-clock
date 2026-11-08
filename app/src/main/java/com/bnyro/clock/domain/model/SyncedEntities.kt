@@ -2,6 +2,7 @@ package com.bnyro.clock.domain.model
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import kotlin.math.max
 
 /*
  * Fork divergence: state that upstream kept only in memory (running timers, the stopwatch)
@@ -46,10 +47,17 @@ object StopwatchStates {
     const val PAUSED = "paused"
 }
 
-/** The single stopwatch; [laps] is a comma separated list of total elapsed ms. */
+/**
+ * One stopwatch. Historically a singleton row with the fixed id "stopwatch" (the legacy
+ * unnamed default the legacy `POST /clock/stopwatch/{action}` API endpoints operate on);
+ * since the multi-stopwatch support any number of rows can exist, created locally or by
+ * the API with optional [label]s, ids are uuids. [laps] is a comma separated list of
+ * total elapsed ms.
+ */
 @Entity(tableName = "stopwatch")
 data class StopwatchEntity(
     @PrimaryKey val id: String = ID,
+    val label: String? = null,
     val state: String = StopwatchStates.IDLE,
     val startedAt: Long? = null,
     val accumulatedMs: Long = 0,
@@ -59,6 +67,12 @@ data class StopwatchEntity(
     val dirty: Boolean = false,
     val originDevice: String = "",
 ) {
+    /** Wall-clock elapsed ms: accumulated time + the current run's span. */
+    fun elapsed(now: Long): Long {
+        val run = if (state == StopwatchStates.RUNNING && startedAt != null) now - startedAt else 0L
+        return accumulatedMs + max(0L, run)
+    }
+
     companion object {
         const val ID = "stopwatch"
         fun lapsToString(laps: List<Long>) = laps.joinToString(",")

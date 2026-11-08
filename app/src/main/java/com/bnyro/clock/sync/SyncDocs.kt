@@ -169,6 +169,7 @@ object SyncDocs {
 
     fun stopwatchToDoc(stopwatch: StopwatchEntity, deviceId: String): JSONObject =
         base(STOPWATCH, stopwatch.id, stopwatch.updatedAt, stopwatch.deleted, stopwatch.originDevice, deviceId)
+            .putNullable("label", stopwatch.label)
             .put("state", stopwatch.state)
             .putNullable("startedAt", stopwatch.startedAt?.let { SyncClock.toServer(it) })
             .put("accumulatedMs", stopwatch.accumulatedMs)
@@ -177,7 +178,8 @@ object SyncDocs {
     fun stopwatchFromDoc(doc: JSONObject): StopwatchEntity {
         val m = meta(doc)
         return StopwatchEntity(
-            id = StopwatchEntity.ID,
+            id = m.id,
+            label = doc.stringOrNull("label"),
             state = doc.stringOrNull("state") ?: "idle",
             startedAt = doc.longOrNull("startedAt")?.let { SyncClock.toLocal(it) },
             accumulatedMs = doc.longOrNull("accumulatedMs") ?: 0L,
