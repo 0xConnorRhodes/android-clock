@@ -280,19 +280,23 @@ sleep 1
 e2e_screenshot 05-list-reorder-handles
 note "two stopwatches: walk (sortOrder 0) featured in live update; drag handles visible"
 
-# ---------------------------------------------------------------- 5. pause featured: promotion drops
-# Pause walk (top). Live Update should no longer request promotion (paused).
+# ---------------------------------------------------------------- 5. pause featured: next running takes the chip
+# Pause walk (top). Stretch is still running below → it becomes the Live Update.
 e2e_tap_text "Pause walk" || e2e_tap_text "Pause" || true
 sleep 2
 adb_e shell input keyevent KEYCODE_HOME
 sleep 1
 dump_notif 05-paused-featured
-if grep -q "android.requestPromotedOngoing=true" "$E2E_OUT/05-paused-featured.txt"; then
-    # stretch is still running below; with "top of list even if paused" we
-    # do NOT promote a paused featured row. Stretch should also not steal
-    # the chip (user reorders to pick). So promotion must be absent.
-    note "FAIL: paused top-of-list stopwatch still requested promotion"
+grep -q "android.requestPromotedOngoing=true" "$E2E_OUT/05-paused-featured.txt" || {
+    note "FAIL: pausing the top stopwatch did not promote the next running one"
     exit 1
-fi
-note "paused featured stopwatch is not a Live Update"
+}
+grep -q "stretch" "$E2E_OUT/05-paused-featured.txt" || {
+    note "FAIL: after pausing walk, featured notification does not mention stretch"
+    exit 1
+}
+open_shade
+e2e_screenshot 05-shade-paused-walk-stretch-running
+close_shade
+note "paused top stopwatch yields the chip to the next running one"
 note "PASS"

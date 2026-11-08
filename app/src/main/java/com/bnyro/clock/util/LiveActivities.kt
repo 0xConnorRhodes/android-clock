@@ -2,6 +2,7 @@ package com.bnyro.clock.util
 
 import androidx.core.app.NotificationCompat
 import com.bnyro.clock.domain.model.StopwatchEntity
+import com.bnyro.clock.domain.model.StopwatchStates
 import com.bnyro.clock.domain.model.TimerObject
 import com.bnyro.clock.domain.model.WatchState
 
@@ -19,12 +20,19 @@ import com.bnyro.clock.domain.model.WatchState
  *
  * Multiple timers: the chip/card follows the running timer with the least
  * time remaining (soonest [TimerObject.endsAt]). Multiple stopwatches: the
- * chip/card follows the first row in list order ([StopwatchEntity.sortOrder]).
+ * chip/card follows the first *running* row in list order
+ * ([StopwatchEntity.sortOrder]); paused rows stay in place but do not take
+ * the chip, so dragging a running stopwatch above the others picks it.
  */
 object LiveActivities {
-    /** First stopwatch in the user's list (lowest [StopwatchEntity.sortOrder]). */
+    /**
+     * First running stopwatch in the user's list (lowest
+     * [StopwatchEntity.sortOrder] among [StopwatchStates.RUNNING] rows).
+     * Paused/idle rows never become the live activity.
+     */
     fun featuredStopwatch(rows: List<StopwatchEntity>): StopwatchEntity? =
-        rows.minWithOrNull(compareBy(StopwatchEntity::sortOrder, StopwatchEntity::id))
+        rows.filter { it.state == StopwatchStates.RUNNING }
+            .minWithOrNull(compareBy(StopwatchEntity::sortOrder, StopwatchEntity::id))
 
     /**
      * Running, non-ringing timer that will finish soonest. Null if nothing is

@@ -124,19 +124,17 @@ class StopwatchModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Persist a new list order after a drag. [from]/[to] are indices in the
-     * currently displayed (sortOrder) list; the moved row becomes the live
-     * activity when dragged to index 0.
+     * Persist the list after a drag. [orderedIds] is the on-screen order
+     * (index 0 is the top of the list / live-activity candidate). Written as
+     * one pass at drag-end so mid-gesture swaps cannot race stale getAll().
      */
-    fun reorder(from: Int, to: Int) {
-        if (from == to) return
+    fun reorder(orderedIds: List<String>) {
+        if (orderedIds.isEmpty()) return
         viewModelScope.launch {
-            val list = repository.getAll().toMutableList()
-            if (from !in list.indices || to !in list.indices) return@launch
-            val item = list.removeAt(from)
-            list.add(to, item)
+            val byId = repository.getAll().associateBy { it.id }
             val stamp = SyncClock.now()
-            list.forEachIndexed { i, row ->
+            orderedIds.forEachIndexed { i, id ->
+                val row = byId[id] ?: return@forEachIndexed
                 if (row.sortOrder != i) {
                     repository.saveLocal(row.copy(sortOrder = i, updatedAt = stamp))
                 }

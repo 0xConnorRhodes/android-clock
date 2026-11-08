@@ -118,7 +118,7 @@ fun StopwatchScreen(onClickSettings: () -> Unit, stopwatchModel: StopwatchModel)
         onLap = { stopwatchModel.lap(context, it) },
         onPauseResume = { stopwatchModel.pauseResume(context, it) },
         onStop = { stopwatchModel.stop(context, it) },
-        onReorder = { from, to -> stopwatchModel.reorder(from, to) }
+        onReorder = { ordered -> stopwatchModel.reorder(ordered) }
     )
 }
 
@@ -145,7 +145,7 @@ fun StopwatchScreenContent(
     onLap: (String) -> Unit,
     onPauseResume: (String) -> Unit,
     onStop: (String) -> Unit,
-    onReorder: (Int, Int) -> Unit = { _, _ -> }
+    onReorder: (List<String>) -> Unit = {}
 ) {
     if (ringMode(rows)) {
         RingStopwatchUi(
@@ -403,7 +403,7 @@ private fun StopwatchListUi(
     onLap: (String) -> Unit,
     onPauseResume: (String) -> Unit,
     onStop: (String) -> Unit,
-    onReorder: (Int, Int) -> Unit
+    onReorder: (List<String>) -> Unit
 ) {
     var showNewDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -470,7 +470,6 @@ private fun StopwatchListUi(
                                             val item = mut.removeAt(from)
                                             mut.add(to, item)
                                             localRows = mut
-                                            onReorder(from, to)
                                             dragIndex = to
                                             dragOffset -= step
                                         }
@@ -481,17 +480,18 @@ private fun StopwatchListUi(
                                             val item = mut.removeAt(from)
                                             mut.add(to, item)
                                             localRows = mut
-                                            onReorder(from, to)
                                             dragIndex = to
                                             dragOffset += step
                                         }
                                     },
                                     onDragEnd = {
+                                        onReorder(localRows.map { it.id })
                                         draggingId = null
                                         dragOffset = 0f
                                         dragIndex = -1
                                     },
                                     onDragCancel = {
+                                        onReorder(localRows.map { it.id })
                                         draggingId = null
                                         dragOffset = 0f
                                         dragIndex = -1

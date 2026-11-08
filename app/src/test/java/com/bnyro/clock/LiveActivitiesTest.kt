@@ -45,6 +45,21 @@ class LiveActivitiesTest {
     }
 
     @Test
+    fun featuredStopwatchSkipsPausedAndIdle() {
+        val rows = listOf(
+            sw("paused-top", 0, StopwatchStates.PAUSED),
+            sw("running", 1, StopwatchStates.RUNNING),
+            sw("idle", 2, StopwatchStates.IDLE)
+        )
+        assertEquals("running", LiveActivities.featuredStopwatch(rows)?.id)
+        assertNull(
+            LiveActivities.featuredStopwatch(
+                listOf(sw("paused", 0, StopwatchStates.PAUSED))
+            )
+        )
+    }
+
+    @Test
     fun featuredTimerIsSoonestRunning() {
         val soon = timer(1, 10_000, running = true)
         val later = timer(2, 50_000, running = true)

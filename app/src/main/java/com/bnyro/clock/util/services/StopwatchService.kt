@@ -206,13 +206,15 @@ class StopwatchService : Service() {
     @SuppressLint("DefaultLocale")
     private fun getNotification(): Notification {
         val featured = LiveActivities.featuredStopwatch(rows)
+        val row = featured
+            ?: rows.minWithOrNull(compareBy(StopwatchEntity::sortOrder, StopwatchEntity::id))
             ?: return NotificationCompat.Builder(this, NotificationHelper.STOPWATCH_CHANNEL)
                 .setContentTitle(getText(R.string.stopwatch))
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentIntent(contentIntent)
                 .setShowWhen(false)
                 .build()
-        return singleNotification(featured)
+        return singleNotification(row)
     }
 
     /**
