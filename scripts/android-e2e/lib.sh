@@ -181,3 +181,23 @@ e2e_launch() { # component (pkg/.Activity) or bare package
 e2e_screenshot() { # NAME - PNG into $E2E_OUT
     adb_e exec-out screencap -p > "$E2E_OUT/$1.png"
 }
+
+# Disable CouchDB sync inside an app that syncs (com.connor.notes). Creates a
+# marker file in the app's private storage; the app checks it before creating
+# its sync engine or scheduling the periodic sync worker (see SyncOptOut in
+# the app source), so notes seeded by a scenario can NEVER reach the
+# production CouchDB database. This replaces the old airplane-mode trick,
+# which was device-global and failed open: on 2026-11-07 a queued sync fired
+# after airplane mode was lifted and the seeded E2E daily note overwrote the
+# real one in production.
+#
+# Call this in every scenario that launches a sync-capable app, BEFORE the
+# first launch. Tolerant of the app not being installed (run-as fails).
+e2e_disable_app_sync() { # PKG
+    local pkg="$1"
+    adb_e shell "run-as $pkg touch files/e2e_no_sync" >/dev/null 2>&1 || true
+    # Kill any running instance so the next launch picks the marker up (an
+    # already-running process may have created its sync engine before the
+    # marker appeared).
+    adb_e shell am force-stop "$pkg" >/dev/null 2>&1 || true
+}
