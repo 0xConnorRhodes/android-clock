@@ -96,13 +96,14 @@ go_stopwatch_tab() {
 # explicit-display screenshot (fold AVD exposes two; plain screencap grabs a
 # stale/black display 0). /sdcard + pull: exec-out streams can get a text
 # prefix glued onto the PNG.
-shot() { # NAME
-    local display_id hex out
-    display_id="$1"
-    hex=$(adb_e shell dumpsys SurfaceFlinger --display-id 2>/dev/null | tr -d '\r' \
-        | grep -E "^Display $display_id " | grep -oE '0x[0-9a-f]+' | head -1)
+shot() { # HWC_DISPLAY_INDEX NAME
+    local hwc id out
+    hwc="$1"
+    id=$(adb_e shell dumpsys SurfaceFlinger --display-id 2>/dev/null | tr -d '\r' \
+        | grep "(HWC display $hwc)" | grep -oE 'Display [0-9]+' | head -1 | awk '{print $2}')
+    [ -n "$id" ] || { echo "scenario(fold): no display id for HWC display $hwc" >&2; return 1; }
     out="$E2E_OUT/$2.png"
-    adb_e shell "screencap -d $hex -p /sdcard/e2e_shot.png"
+    adb_e shell "screencap -d $id -p /sdcard/e2e_shot.png"
     adb_e pull /sdcard/e2e_shot.png "$out" >/dev/null
     adb_e shell rm -f /sdcard/e2e_shot.png
     head -c 8 "$out" | od -An -tx1 | grep -q "89 50 4e 47" || note "WARN: $out is not a PNG"
