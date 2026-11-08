@@ -28,19 +28,25 @@ adb_e shell svc power stayon true
 adb_e shell input keyevent KEYCODE_WAKEUP
 adb_e shell cmd statusbar collapse >/dev/null 2>&1 || true
 
-# first launch: create the Room database, dismiss the (multi-page) permission pager
+# The intro/permission pager (incl. battery optimization) reappears on every
+# cold start until everything is granted - dismiss it after every launch.
+dismiss_pager() {
+    local i=0
+    while [ "$i" -lt 20 ]; do
+        if e2e_text_on_screen "Maybe later"; then
+            e2e_tap_text "Maybe later"
+        elif e2e_text_on_screen "Alarm"; then
+            return 0
+        fi
+        sleep 1
+        i=$((i + 1))
+    done
+    e2e_wait_text "Alarm" 20
+}
+
+# first launch: create the Room database, dismiss the pager
 e2e_launch "$PKG"
-i=0
-while [ "$i" -lt 20 ]; do
-    if e2e_text_on_screen "Maybe later"; then
-        e2e_tap_text "Maybe later"
-    elif e2e_text_on_screen "Alarm"; then
-        break
-    fi
-    sleep 1
-    i=$((i + 1))
-done
-e2e_wait_text "Alarm" 20   # home screen (alarm tab) is up
+dismiss_pager
 e2e_wait_text "Stopwatch" 10  # bottom tab row
 
 # ---------------------------------------------------------------- legacy singleton (unnamed)
@@ -89,7 +95,8 @@ rm -rf "$TMPDB"
 
 # ---------------------------------------------------------------- both stopwatches visible at once
 e2e_launch "$PKG"
-sleep 2
+dismiss_pager
+e2e_wait_text "Stopwatch" 10
 e2e_tap_text "Stopwatch"
 sleep 1
 e2e_wait_text "walk" 15

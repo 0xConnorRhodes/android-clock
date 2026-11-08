@@ -29,12 +29,20 @@ adb_e shell cmd statusbar collapse >/dev/null 2>&1 || true
 # fresh state + DB
 adb_e shell pm clear "$PKG" >/dev/null
 e2e_launch "$PKG"
-i=0
-while [ "$i" -lt 8 ]; do
-    if e2e_text_on_screen "Maybe later"; then e2e_tap_text "Maybe later"; break; fi
-    sleep 1; i=$((i + 1))
-done
-sleep 2
+dismiss_pager() {
+    local i=0
+    while [ "$i" -lt 20 ]; do
+        if e2e_text_on_screen "Maybe later"; then
+            e2e_tap_text "Maybe later"
+        elif e2e_text_on_screen "Alarm"; then
+            return 0
+        fi
+        sleep 1
+        i=$((i + 1))
+    done
+    e2e_wait_text "Alarm" 20
+}
+dismiss_pager
 
 start_singleton() { # ring mode: start + immediately pause the unnamed singleton
     e2e_tap_text "Stopwatch"
@@ -79,7 +87,8 @@ PY
 
 go_stopwatch_tab() {
     e2e_launch "$PKG"
-    sleep 3
+    dismiss_pager
+    e2e_wait_text "Stopwatch" 10
     e2e_tap_text "Stopwatch"
     sleep 1
 }
