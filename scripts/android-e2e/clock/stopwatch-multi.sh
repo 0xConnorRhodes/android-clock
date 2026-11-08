@@ -89,8 +89,9 @@ n = con.execute("select count(*) from stopwatch").fetchone()[0]
 print(f"seeded walk + stretch; stopwatch rows now: {n}")
 PY
 adb_e push "$TMPDB/com.bnyro.clock" "$DB_DIR/com.bnyro.clock" >/dev/null
-adb_e push "$TMPDB/com.bnyro.clock-wal" "$DB_DIR/com.bnyro.clock-wal" >/dev/null 2>&1 || true
-adb_e push "$TMPDB/com.bnyro.clock-shm" "$DB_DIR/com.bnyro.clock-shm" >/dev/null 2>&1 || true
+# sqlite3 checkpointed the pulled copy into the main file (and dropped its WAL);
+# a stale device-side WAL would replay over the edit on next open - remove it
+adb_e shell rm -f "$DB_DIR/com.bnyro.clock-wal" "$DB_DIR/com.bnyro.clock-shm"
 rm -rf "$TMPDB"
 
 # ---------------------------------------------------------------- both stopwatches visible at once

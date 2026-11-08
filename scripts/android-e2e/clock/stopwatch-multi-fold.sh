@@ -80,8 +80,8 @@ con.commit()
 print(f"seeded; stopwatch rows: {con.execute('select count(*) from stopwatch').fetchone()[0]}")
 PY
     adb_e push "$TMPDB/com.bnyro.clock" "$DB_DIR/com.bnyro.clock" >/dev/null
-    adb_e push "$TMPDB/com.bnyro.clock-wal" "$DB_DIR/com.bnyro.clock-wal" >/dev/null 2>&1 || true
-    adb_e push "$TMPDB/com.bnyro.clock-shm" "$DB_DIR/com.bnyro.clock-shm" >/dev/null 2>&1 || true
+    # checkpointed copy replaces the pair; a stale device WAL would replay over the edit
+    adb_e shell rm -f "$DB_DIR/com.bnyro.clock-wal" "$DB_DIR/com.bnyro.clock-shm"
     rm -rf "$TMPDB"
 }
 
