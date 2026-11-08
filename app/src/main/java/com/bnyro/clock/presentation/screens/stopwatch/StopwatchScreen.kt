@@ -97,7 +97,7 @@ fun StopwatchScreen(onClickSettings: () -> Unit, stopwatchModel: StopwatchModel)
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
-            withFrameMillis()
+            withFrameMillis { }
             now = System.currentTimeMillis()
         }
     }
