@@ -68,7 +68,7 @@ class StopwatchScreenUiTest {
         )
         rule.onNodeWithText("walk").assertIsDisplayed()
         rule.onNodeWithText("laundry").assertIsDisplayed()
-        println("DEBUG-TREE\n" + rule.onRoot().printToString(useUnmergedTree = true))
+        println("DEBUG-TREE\n" + rule.onRoot(useUnmergedTree = true).printToString())
         rule.onNodeWithText("New stopwatch").assertIsDisplayed()
     }
 
