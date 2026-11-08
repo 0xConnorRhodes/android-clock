@@ -340,7 +340,7 @@ private fun StopwatchController(
                     containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                     onClick = onLap
                 ) {
-                    Icon(Icons.Default.Timer, null)
+                    Icon(Icons.Default.Timer, contentDescription = stringResource(R.string.lap))
                 }
                 Spacer(modifier = Modifier.width(20.dp))
             }
@@ -357,7 +357,9 @@ private fun StopwatchController(
                 } else {
                     Icons.Default.PlayArrow
                 },
-                contentDescription = null
+                contentDescription = stringResource(
+                    if (state == WatchState.RUNNING) R.string.pause else R.string.resume
+                )
             )
         }
         AnimatedVisibility(position != 0L) {
@@ -368,7 +370,7 @@ private fun StopwatchController(
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         onClick = onStop
                     ) {
-                        Icon(Icons.Default.Stop, null)
+                        Icon(Icons.Default.Stop, contentDescription = stringResource(R.string.stop))
                     }
                 } else {
                     FloatingActionButton(
@@ -448,6 +450,7 @@ private fun StopwatchCard(
 ) {
     val state = watchState(row)
     val elapsed = row.elapsed(now)
+    val name = row.label ?: stringResource(R.string.stopwatch)
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -486,7 +489,10 @@ private fun StopwatchCard(
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         onClick = onLap
                     ) {
-                        Icon(Icons.Default.Timer, contentDescription = stringResource(R.string.lap))
+                        Icon(
+                            Icons.Default.Timer,
+                            contentDescription = stringResource(R.string.lap) + " " + name
+                        )
                     }
                     Spacer(modifier = Modifier.width(14.dp))
                 }
@@ -495,9 +501,14 @@ private fun StopwatchCard(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     onClick = onPauseResume
                 ) {
+                    val iconDesc = if (state == WatchState.RUNNING) {
+                        stringResource(R.string.pause)
+                    } else {
+                        stringResource(R.string.resume)
+                    }
                     Icon(
                         imageVector = if (state == WatchState.RUNNING) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = null
+                        contentDescription = "$iconDesc $name"
                     )
                 }
                 Spacer(modifier = Modifier.width(14.dp))
@@ -507,7 +518,10 @@ private fun StopwatchCard(
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     onClick = onStop
                 ) {
-                    Icon(Icons.Default.Stop, contentDescription = stringResource(R.string.stop))
+                    Icon(
+                        Icons.Default.Stop,
+                        contentDescription = stringResource(R.string.stop) + " " + name
+                    )
                 }
             }
         }
