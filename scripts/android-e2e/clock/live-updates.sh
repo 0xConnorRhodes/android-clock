@@ -120,28 +120,47 @@ grep -q "stopwatch_live" "$E2E_OUT/01-stopwatch-running.txt" || {
 grep -q "android.chronometerCountDown=Boolean (true)" "$E2E_OUT/01-stopwatch-running.txt" && {
     note "FAIL: stopwatch notification is a countdown"; exit 1
 }
+e2e_screenshot 01-home-chip
 open_shade
 e2e_screenshot 01-shade-stopwatch
 close_shade
 note "stopwatch live-update extras + shade screenshot OK"
 
-# stop the unnamed singleton so later seeds aren't mixed with it
-e2e_launch "$PKG"
-dismiss_pager
-e2e_wait_text "Stopwatch" 10
-e2e_tap_text "Stopwatch"
-sleep 1
-e2e_tap_text "Stop" || true
+# Stopwatch chronometer keeps uiautomator from idling; seed the timer via
+# Room instead of the keypad, same as the two-timer case below.
+adb_e shell am force-stop "$PKG"
 sleep 1
 
 # ---------------------------------------------------------------- 2. timer live update (countdown)
+DB_DIR=/data/user_de/0/$PKG/databases
+TMPDB=$(mktemp -d)
+adb_e pull "$DB_DIR/com.bnyro.clock" "$TMPDB/com.bnyro.clock" >/dev/null
+adb_e pull "$DB_DIR/com.bnyro.clock-wal" "$TMPDB/com.bnyro.clock-wal" >/dev/null 2>&1 || true
+adb_e pull "$DB_DIR/com.bnyro.clock-shm" "$TMPDB/com.bnyro.clock-shm" >/dev/null 2>&1 || true
+python3 - "$TMPDB/com.bnyro.clock" <<'PY'
+import sqlite3, sys, time
+db = sys.argv[1]
+now = int(time.time() * 1000)
+con = sqlite3.connect(db)
+con.execute("delete from stopwatch")
+con.execute("delete from timers")
+con.execute(
+    "insert into timers (uuid,localId,label,durationMs,state,endsAt,remainingMs,"
+    "ringtone,vibrate,updatedAt,deleted,dirty,originDevice) "
+    "values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    ("e2e-timer-single001", 9000, "tea", 90_000, "running", now + 90_000, None, None, 0, 1, 0, 0, "api"),
+)
+con.commit()
+print("seeded 90s tea timer")
+PY
+adb_e push "$TMPDB/com.bnyro.clock" "$DB_DIR/com.bnyro.clock" >/dev/null
+adb_e shell rm -f "$DB_DIR/com.bnyro.clock-wal" "$DB_DIR/com.bnyro.clock-shm"
+rm -rf "$TMPDB"
+
+e2e_launch "$PKG"
+dismiss_pager
+e2e_wait_text "Timer" 10
 e2e_tap_text "Timer"
-sleep 1
-e2e_wait_text "Start" 10
-# HHMMSS pad from the right: 6,0 → 60 seconds (same as timer-ring-speaker)
-e2e_tap_exact "6"
-e2e_tap_exact "0"
-e2e_tap_exact "Start"
 sleep 2
 adb_e shell input keyevent KEYCODE_HOME
 sleep 1
@@ -150,6 +169,10 @@ assert_live 02-timer-running countdown
 grep -q "timer_live" "$E2E_OUT/02-timer-running.txt" || {
     note "FAIL: timer not on the live channel"; exit 1
 }
+grep -q "tea" "$E2E_OUT/02-timer-running.txt" || {
+    note "FAIL: timer notification does not mention tea"; exit 1
+}
+e2e_screenshot 02-home-chip
 open_shade
 e2e_screenshot 02-shade-timer
 close_shade
@@ -171,15 +194,15 @@ con = sqlite3.connect(db)
 con.execute("delete from timers")
 # long = 5 min remaining, short = 45 s remaining → short must be the Live Update
 rows = [
-    ("e2e-timer-long0001", 9001, 300_000, now + 300_000),
-    ("e2e-timer-short001", 9002, 45_000,  now + 45_000),
+    ("e2e-timer-long0001", 9001, "long", 300_000, now + 300_000),
+    ("e2e-timer-short001", 9002, "short", 45_000,  now + 45_000),
 ]
-for uuid, local_id, dur, ends in rows:
+for uuid, local_id, label, dur, ends in rows:
     con.execute(
         "insert into timers (uuid,localId,label,durationMs,state,endsAt,remainingMs,"
         "ringtone,vibrate,updatedAt,deleted,dirty,originDevice) "
         "values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (uuid, local_id, None, dur, "running", ends, None, None, 0, 1, 0, 0, "api"),
+        (uuid, local_id, label, dur, "running", ends, None, None, 0, 1, 0, 0, "api"),
     )
 con.commit()
 print("seeded long+short running timers")
@@ -206,10 +229,27 @@ chronos=$(grep -c "android.showChronometer=Boolean (true)" "$E2E_OUT/03-two-time
     note "FAIL: expected two running timer chronometers, saw $chronos"
     exit 1
 }
+python3 - "$E2E_OUT/03-two-timers.txt" <<'PY' || {
+    note "FAIL: promoted live update is not the soonest (short) timer"
+    exit 1
+}
+import re, sys
+text = open(sys.argv[1]).read()
+# Split per NotificationRecord. The soonest timer is labelled "short".
+blocks = re.split(r"\n\s*NotificationRecord\(", text)
+promoted = [b for b in blocks if "android.requestPromotedOngoing=Boolean (true)" in b]
+if not promoted:
+    sys.exit(1)
+# at least one promoted record must name the short timer
+if not any("short" in b for b in promoted):
+    sys.exit(1)
+print("soonest timer is the promoted Live Update")
+PY
+e2e_screenshot 03-home-chip
 open_shade
 e2e_screenshot 03-shade-two-timers
 close_shade
-note "two timers: at least one promoted, both chronometers present"
+note "two timers: soonest (short) promoted, both chronometers present"
 
 adb_e shell am force-stop "$PKG"
 sleep 1
@@ -270,6 +310,7 @@ grep -q "walk" "$E2E_OUT/04-two-stopwatches.txt" || {
     note "FAIL: featured stopwatch notification does not mention walk (top of list)"
     exit 1
 }
+e2e_screenshot 04-home-chip
 open_shade
 e2e_screenshot 04-shade-two-stopwatches
 close_shade
