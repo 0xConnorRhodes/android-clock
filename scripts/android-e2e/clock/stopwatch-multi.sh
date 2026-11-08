@@ -120,21 +120,29 @@ note "walk stopped; stretch still running"
 e2e_screenshot 03-after-stopping-walk
 
 # ---------------------------------------------------------------- unnamed legacy still works
+# stopping the last NAMED stopwatch leaves only the unnamed singleton -> ring mode again
 e2e_tap_text "Stop stretch"
-sleep 1
-e2e_tap_text "Stop Stopwatch"     # the unnamed default card
-sleep 1
-# everything stopped -> back to ring mode (poll until the cards are really gone;
-# "Resume" alone would also match the card's "Resume Stopwatch" desc)
 i=0
-while e2e_text_on_screen "Stop Stopwatch" && [ "$i" -lt 10 ]; do sleep 1; i=$((i + 1)); done
-[ "$i" -lt 10 ] || { echo "scenario: singleton card did not disappear" >&2; exit 1; }
-e2e_wait_text "Resume" 10
-e2e_screenshot 04-ring-after-stops
+while e2e_text_on_screen "stretch" && [ "$i" -lt 10 ]; do sleep 1; i=$((i + 1)); done
+[ "$i" -lt 10 ] || { echo "scenario: stretch card did not disappear" >&2; exit 1; }
+# ring mode: the list FAB is gone, the big play/pause button shows Resume
+i=0
+until [ "$(e2e_dump | grep -c 'New stopwatch')" = "0" ] && e2e_text_on_screen "Resume"; do
+    [ "$i" -lt 10 ] || { echo "scenario: never returned to ring mode" >&2; exit 1; }
+    sleep 1; i=$((i + 1))
+done
+e2e_screenshot 04-ring-singleton-paused
+note "unnamed singleton back in ring UI (paused)"
 e2e_tap_text "Resume"
 e2e_wait_text "Pause" 10
 e2e_assert_text "Lap"
-note "unnamed singleton restarted via ring UI"
+e2e_assert_text "Stop"
+note "unnamed singleton running via ring UI"
 e2e_screenshot 05-ring-unnamed-running
-
+e2e_tap_text "Stop"   # ring stop: removes the singleton -> fresh ring
+i=0
+until e2e_text_on_screen "Resume"; do
+    [ "$i" -lt 10 ] || { echo "scenario: ring did not reset after stop" >&2; exit 1; }
+    sleep 1; i=$((i + 1))
+done
 note "PASS"
