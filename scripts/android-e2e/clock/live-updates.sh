@@ -5,11 +5,12 @@
 #   - several timers → the soonest remaining one is the promoted live chip
 #   - several stopwatches → the top-of-list (sortOrder 0) one is promoted
 #
-# The notification is a platform chronometer (no custom RemoteViews). Custom
-# views are ineligible for FLAG_PROMOTED_ONGOING, which is the status-bar
-# chip, and their theme colors go dark-on-dark on a night shade. Platform
-# actions keep Pause/Lap readable. Visual checks: home (chip) + shade, and
-# one night-mode shade because the phone shade is dark.
+# The notification is a MetricStyle chronometer when the framework exposes
+# it, otherwise a platform chronometer. Custom views are ineligible for
+# FLAG_PROMOTED_ONGOING (the status-bar chip) and paint dark-on-dark on a
+# night shade. Platform actions keep Pause/Lap readable. Visual checks:
+# home (chip) + shade, and one night-mode shade because the phone shade is
+# dark. android-36.1 does not render the large metric type.
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 BASE_PKG="${E2E_PKG:?}"
@@ -103,9 +104,13 @@ assert_live() { # FILE
     grep -q "android.requestPromotedOngoing=Boolean (true)" "$f" || {
         note "FAIL: $1 missing requestPromotedOngoing (Live Update not requested)"; exit 1
     }
-    grep -q "android.showChronometer=Boolean (true)" "$f" || {
-        note "FAIL: $1 is not a platform chronometer (chip has no ticking time)"; exit 1
-    }
+    # MetricStyle is the large shade time and the chip. Devices that hide that
+    # API keep the platform chronometer instead.
+    if ! grep -q "android.showChronometer=Boolean (true)" "$f" \
+        && ! grep -q "android.app.Notification\$MetricStyle" "$f"; then
+        note "FAIL: $1 has neither a chronometer nor a MetricStyle (chip has no ticking time)"
+        exit 1
+    fi
     # Custom RemoteViews disqualify FLAG_PROMOTED_ONGOING.
     if grep -q "android.widget.RemoteViews" "$f"; then
         note "FAIL: $1 has a custom RemoteViews content view (not promotable)"

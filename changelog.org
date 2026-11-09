@@ -1,5 +1,17 @@
 #+title: clock changelog
 
+* clock: MetricStyle chronometer, the the platform clock shade card; v26
+<2026-11-09 Mon>
+
+the platform clock's large time is a =Notification.MetricStyle= chronometer, which
+is also what a promoted notification puts in the status-bar chip when the
+metric renderer is on. androidx's =MetricStyle= does not call the platform
+style below API 37, and core-library desugaring makes =java.time.Instant= a
+different class from the framework method's parameter, so the metric is built
+with the elapsedRealtime factories. Images that hide the API, and android-36.1
+(the renderer flag is compiled out), keep the platform chronometer and the
+readable Pause/Lap actions. No custom RemoteViews.
+
 * clock: promotable chronometer again; readable actions on the dark shade; v25
 <2026-11-08 Sun>
 
