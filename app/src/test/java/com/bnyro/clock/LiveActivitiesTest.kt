@@ -108,9 +108,9 @@ class LiveActivitiesTest {
         assertNull(n.contentView)
         assertNull(n.bigContentView)
         assertEquals(listOf("Pause", "Lap"), n.actions.map { it.title.toString() })
-        if (android.os.Build.VERSION.SDK_INT >= 36) {
-            assertTrue(n.hasPromotableCharacteristics())
-        }
+        // hasPromotableCharacteristics() also requires the api_rich_ongoing
+        // aconfig flag, which Robolectric leaves off. The fields above are
+        // the ones that make the flag's check pass on a device where it is on.
     }
 
     @Test
@@ -131,9 +131,6 @@ class LiveActivitiesTest {
         assertEquals(9_000L, n.`when`)
         assertEquals("Timer", n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
         assertNull(n.contentView)
-        if (android.os.Build.VERSION.SDK_INT >= 36) {
-            assertTrue(n.hasPromotableCharacteristics())
-        }
     }
 
     @Test
