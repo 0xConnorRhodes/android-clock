@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# clock: platform-style stopwatch/timer notifications (large
-# chronometer on the shade card + Live Update extras) for a running
+# clock: platform-style stopwatch/timer Live Updates for a running
 # stopwatch and a counting-down timer, including the multi-item selection
 # rules:
 #   - several timers → the soonest remaining one is the promoted live chip
 #   - several stopwatches → the top-of-list (sortOrder 0) one is promoted
 #
-# Visual checks (rung 4): shade screenshots of stopwatch, timer, two timers,
-# two stopwatches. The large time is a custom RemoteViews Chronometer so it
-# shows on the google_apis AVD, not only on Pixel/QPR SystemUI.
+# The notification is a platform chronometer (no custom RemoteViews). Custom
+# views are ineligible for FLAG_PROMOTED_ONGOING, which is the status-bar
+# chip, and their theme colors go dark-on-dark on a night shade. Platform
+# actions keep Pause/Lap readable. Visual checks: home (chip) + shade, and
+# one night-mode shade because the phone shade is dark.
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 BASE_PKG="${E2E_PKG:?}"
@@ -26,7 +27,16 @@ adb_e shell appops set "$PKG" SCHEDULE_EXACT_ALARM allow
 adb_e shell settings put system screen_off_timeout 6000000
 adb_e shell svc power stayon true
 adb_e shell input keyevent KEYCODE_WAKEUP
+adb_e shell cmd uimode night no >/dev/null 2>&1 || true
 adb_e shell cmd statusbar collapse >/dev/null 2>&1 || true
+
+# Live Updates are flag-gated. Enable every known switch; ignore misses.
+adb_e shell aflags enable android.app.ui_rich_ongoing >/dev/null 2>&1 || true
+adb_e shell aflags enable android.app.api_rich_ongoing >/dev/null 2>&1 || true
+adb_e shell device_config put systemui ui_rich_ongoing true >/dev/null 2>&1 || true
+adb_e shell device_config put systemui api_rich_ongoing true >/dev/null 2>&1 || true
+adb_e shell cmd notification allow_promoted "$PKG" true >/dev/null 2>&1 || true
+adb_e shell cmd notification set_allow_promoted "$PKG" true >/dev/null 2>&1 || true
 
 dismiss_pager() {
     local i=0
@@ -93,10 +103,14 @@ assert_live() { # FILE
     grep -q "android.requestPromotedOngoing=Boolean (true)" "$f" || {
         note "FAIL: $1 missing requestPromotedOngoing (Live Update not requested)"; exit 1
     }
-    # Large time is a custom RemoteViews Chronometer, not the tiny header when-slot.
-    grep -qE "contentView=|bigContentView=" "$f" || grep -qi "remoteviews" "$f" || {
-        note "FAIL: $1 missing custom RemoteViews for the large chronometer"; exit 1
+    grep -q "android.showChronometer=Boolean (true)" "$f" || {
+        note "FAIL: $1 is not a platform chronometer (chip has no ticking time)"; exit 1
     }
+    # Custom RemoteViews disqualify FLAG_PROMOTED_ONGOING.
+    if grep -q "android.widget.RemoteViews" "$f"; then
+        note "FAIL: $1 has a custom RemoteViews content view (not promotable)"
+        exit 1
+    fi
 }
 
 e2e_launch "$PKG"
@@ -124,6 +138,15 @@ e2e_screenshot 01-home-chip
 open_shade
 e2e_screenshot 01-shade-stopwatch
 close_shade
+# Phone shade is night mode. Light AVD hides dark-on-dark action labels.
+adb_e shell cmd uimode night yes >/dev/null 2>&1 || true
+sleep 1
+adb_e shell input keyevent KEYCODE_WAKEUP
+e2e_screenshot 01-home-chip-night
+open_shade
+e2e_screenshot 01-shade-stopwatch-night
+close_shade
+adb_e shell cmd uimode night no >/dev/null 2>&1 || true
 note "stopwatch live-update extras + shade screenshot OK"
 
 # Stopwatch chronometer keeps uiautomator from idling; seed the timer via

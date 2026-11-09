@@ -217,9 +217,10 @@ class StopwatchService : Service() {
     }
 
     /**
-     * the platform clock layout: app name "Clock" in the decorated header, title
-     * "Stopwatch" (or the stopwatch's name) with a large ticking chronometer
-     * on the right, Pause + Lap while running.
+     * Platform Live Update: title is "Stopwatch" (or the row's name), the
+     * elapsed time is the system chronometer (status-bar chip + promoted
+     * shade card). Pause + Lap while running. No custom view - that blocks
+     * promotion and paints dark text on the dark shade.
      */
     @SuppressLint("DefaultLocale")
     private fun singleNotification(row: StopwatchEntity): Notification {
@@ -246,19 +247,20 @@ class StopwatchService : Service() {
             )
             else -> emptyList()
         }
-        return NotificationCompat.Builder(this, NotificationHelper.STOPWATCH_CHANNEL)
+        val builder = NotificationCompat.Builder(this, NotificationHelper.STOPWATCH_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(contentIntent)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .applyLiveChronometer(
-                context = this,
                 title = title,
                 running = running,
                 countDown = false,
-                whenMs = System.currentTimeMillis() - elapsed,
-                actions = actions
+                whenMs = System.currentTimeMillis() - elapsed
             )
-            .build()
+        actions.forEach { (label, intent) ->
+            builder.addAction(NotificationCompat.Action.Builder(null, label, intent).build())
+        }
+        return builder.build()
     }
 
     private fun StopwatchEntity.watchState(): WatchState = when (state) {

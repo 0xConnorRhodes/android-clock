@@ -16,7 +16,6 @@ import com.bnyro.clock.util.LiveActivities.applyLiveChronometer
 import com.bnyro.clock.util.NotificationHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,7 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [36])
 class LiveActivitiesTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
@@ -39,6 +38,16 @@ class LiveActivitiesTest {
             endsAt = endsAt,
             ringing = ringing
         )
+
+    private fun action(label: String): NotificationCompat.Action {
+        val pi = PendingIntent.getBroadcast(
+            context,
+            label.hashCode(),
+            Intent("com.bnyro.clock.TEST"),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Action.Builder(null, label, pi).build()
+    }
 
     @Test
     fun featuredStopwatchIsLowestSortOrder() {
@@ -74,12 +83,13 @@ class LiveActivitiesTest {
     }
 
     @Test
-    fun runningChronometerRequestsLiveUpdate() {
+    fun runningChronometerIsPromotable() {
         NotificationHelper.createStaticNotificationChannels(context)
         val n = NotificationCompat.Builder(context, NotificationHelper.STOPWATCH_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .addAction(action("Pause"))
+            .addAction(action("Lap"))
             .applyLiveChronometer(
-                context = context,
                 title = "Stopwatch",
                 running = true,
                 countDown = false,
@@ -87,13 +97,20 @@ class LiveActivitiesTest {
             )
             .build()
         assertTrue(n.extras.getBoolean("android.requestPromotedOngoing"))
+        assertTrue(n.extras.getBoolean("android.showChronometer"))
+        assertTrue(n.extras.getBoolean("android.showWhen"))
+        assertFalse(n.extras.getBoolean("android.chronometerCountDown"))
         assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertEquals(1_000L, n.`when`)
         assertEquals("Stopwatch", n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
-        assertNotNull(n.contentView)
-        assertNotNull(n.bigContentView)
-        // Tiny header when-slot is off; the custom Chronometer is the time.
-        assertFalse(n.extras.getBoolean("android.showChronometer"))
+        assertNull(n.group)
+        // Custom views disqualify FLAG_PROMOTED_ONGOING and paint dark-on-dark.
+        assertNull(n.contentView)
+        assertNull(n.bigContentView)
+        assertEquals(listOf("Pause", "Lap"), n.actions.map { it.title.toString() })
+        if (android.os.Build.VERSION.SDK_INT >= 36) {
+            assertTrue(n.hasPromotableCharacteristics())
+        }
     }
 
     @Test
@@ -102,7 +119,6 @@ class LiveActivitiesTest {
         val n = NotificationCompat.Builder(context, NotificationHelper.TIMER_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .applyLiveChronometer(
-                context = context,
                 title = "Timer",
                 running = true,
                 countDown = true,
@@ -110,68 +126,35 @@ class LiveActivitiesTest {
             )
             .build()
         assertTrue(n.extras.getBoolean("android.requestPromotedOngoing"))
+        assertTrue(n.extras.getBoolean("android.showChronometer"))
+        assertTrue(n.extras.getBoolean("android.chronometerCountDown"))
         assertEquals(9_000L, n.`when`)
         assertEquals("Timer", n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
-        assertNotNull(n.contentView)
+        assertNull(n.contentView)
+        if (android.os.Build.VERSION.SDK_INT >= 36) {
+            assertTrue(n.hasPromotableCharacteristics())
+        }
     }
 
     @Test
-    fun pausedDoesNotPromote() {
+    fun pausedDoesNotPromoteAndShowsFrozenTime() {
         NotificationHelper.createStaticNotificationChannels(context)
         val n = NotificationCompat.Builder(context, NotificationHelper.STOPWATCH_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .addAction(action("Resume"))
+            .addAction(action("Stop"))
             .applyLiveChronometer(
-                context = context,
                 title = "Stopwatch",
                 running = false,
                 countDown = false,
-                whenMs = 0L
+                whenMs = System.currentTimeMillis() - 65_000L
             )
             .build()
         assertFalse(n.extras.getBoolean("android.requestPromotedOngoing"))
+        assertFalse(n.extras.getBoolean("android.showChronometer"))
         assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0)
-        assertNotNull(n.contentView)
-    }
-
-    @Test
-    fun chronometerBaseIsElapsedRealtimeAtWallWhen() {
-        val base = LiveActivities.chronometerBase(
-            whenMs = 1_000L,
-            nowWall = 6_000L,
-            nowElapsed = 100_000L
-        )
-        assertEquals(95_000L, base)
-    }
-
-    @Test
-    fun liveRemoteViewsBindsTwoActionPills() {
-        val pi = PendingIntent.getBroadcast(
-            context,
-            1,
-            Intent("com.bnyro.clock.TEST"),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val views = LiveActivities.liveRemoteViews(
-            context = context,
-            title = "Stopwatch",
-            running = true,
-            countDown = false,
-            whenMs = 1_000L,
-            actions = listOf("Pause" to pi, "Lap" to pi)
-        )
-        assertNotNull(views)
-        val n = NotificationCompat.Builder(context, NotificationHelper.STOPWATCH_CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .applyLiveChronometer(
-                context = context,
-                title = "Stopwatch",
-                running = true,
-                countDown = false,
-                whenMs = 1_000L,
-                actions = listOf("Pause" to pi, "Lap" to pi)
-            )
-            .build()
-        assertEquals(0, n.actions?.size ?: 0)
-        assertNotNull(n.contentView)
+        assertNull(n.contentView)
+        assertEquals("01:05", n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString())
+        assertEquals(listOf("Resume", "Stop"), n.actions.map { it.title.toString() })
     }
 }

@@ -1,45 +1,35 @@
 package com.bnyro.clock.util
 
-import android.app.PendingIntent
-import android.content.Context
 import android.os.Build
-import android.os.SystemClock
 import android.text.format.DateUtils
-import android.view.View
-import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
-import com.bnyro.clock.R
 import com.bnyro.clock.domain.model.StopwatchEntity
 import com.bnyro.clock.domain.model.StopwatchStates
 import com.bnyro.clock.domain.model.TimerObject
 import com.bnyro.clock.domain.model.WatchState
 
 /**
- * Selection + builder helpers for stopwatch/timer notifications that match
- * the platform clock on Android 16: an ongoing chronometer requested as a Live
- * Update (promoted card at the top of the shade + status-bar chip), with
- * the elapsed/remaining time drawn large on the card.
+ * Selection + builder helpers for stopwatch/timer Live Updates.
  *
- * The large time is a custom RemoteViews Chronometer. SystemUI's promoted
- * header (app name left, huge time right) only applies when the system
- * assigns FLAG_PROMOTED_ONGOING; that flag is off for third-party apps on
- * several Android 16 builds (including the google_apis AVD and crDroid
- * unless the user enabled Live Updates), so the standard template keeps
- * the tiny `Title · 00:17` when-slot. Custom views are the layout we
- * actually control, and they match the platform clock's card: "Clock" in the
- * system header, large `00:08` on the right, title underneath, Pause/Lap.
+ * the platform clock's status-bar chip and the large shade time are SystemUI's
+ * promoted ongoing template. The system only assigns
+ * [android.app.Notification.FLAG_PROMOTED_ONGOING] when the notification
+ * has promotable characteristics: ongoing, a title, a standard style,
+ * [NotificationCompat.Builder.setRequestPromotedOngoing], not colorized,
+ * not a group summary, and **no custom RemoteViews**. A custom chronometer
+ * layout is ineligible, so it cannot be the chip, and theme attributes in
+ * that layout resolve against the app theme - on a dark shade the time and
+ * the Pause/Lap labels come out dark-on-dark.
  *
- * Promotion extras are still set so a ROM that does promote us can show
- * the status-bar chip. Live Update eligibility otherwise: ongoing, a
- * content title, not colorized, not a group summary, channel importance
- * above MIN, POST_PROMOTED_NOTIFICATIONS in the manifest, and
- * [NotificationCompat.Builder.setRequestPromotedOngoing].
+ * The chronometer therefore stays the platform one (`setUsesChronometer` +
+ * `setWhen`). While it is running the system draws the ticking time in the
+ * chip and, when it promotes the notification, large on the shade card.
+ * Actions are platform actions so their labels use the shade's own colors.
  *
- * Multiple timers: the chip/card follows the running timer with the least
- * time remaining (soonest [TimerObject.endsAt]). Multiple stopwatches: the
- * chip/card follows the first *running* row in list order
- * ([StopwatchEntity.sortOrder]); paused rows stay in place but do not take
- * the chip, so dragging a running stopwatch above the others picks it.
+ * Multiple timers: the chip follows the running timer with the least time
+ * remaining (soonest [TimerObject.endsAt]). Multiple stopwatches: the chip
+ * follows the first *running* row in list order
+ * ([StopwatchEntity.sortOrder]).
  */
 object LiveActivities {
     /**
@@ -60,95 +50,50 @@ object LiveActivities {
             .minByOrNull { it.endsAt }
 
     /**
-     * ElapsedRealtime base for a RemoteViews Chronometer whose zero is
-     * wall-clock [whenMs] (start for a stopwatch, end for a countdown).
-     */
-    fun chronometerBase(
-        whenMs: Long,
-        nowWall: Long = System.currentTimeMillis(),
-        nowElapsed: Long = SystemClock.elapsedRealtime()
-    ): Long = nowElapsed + (whenMs - nowWall)
-
-    /**
-     * Chronometer + the platform clock card layout. [running] posts a ticking
-     * count-up (stopwatch) or count-down (timer, [countDown] = true) from
-     * [whenMs]; paused notifications stay ongoing but are not promoted.
+     * Platform chronometer Live Update. [running] posts a ticking count-up
+     * (stopwatch) or count-down (timer, [countDown] = true) from [whenMs].
+     * Paused notifications stay ongoing, show a frozen time as content text,
+     * and are not promoted.
+     *
+     * Callers add platform [NotificationCompat.Action]s themselves. This
+     * method does not set a custom content view.
      */
     fun NotificationCompat.Builder.applyLiveChronometer(
-        context: Context,
         title: CharSequence,
         running: Boolean,
         countDown: Boolean,
-        whenMs: Long,
-        actions: List<Pair<CharSequence, PendingIntent>> = emptyList()
+        whenMs: Long
     ): NotificationCompat.Builder {
         setOngoing(true)
         setOnlyAlertOnce(true)
         setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         setColorized(false)
         setContentTitle(title)
-        // Header must not also show the tiny `· 00:17` when-slot; the large
-        // Chronometer in the custom view is the time.
-        setShowWhen(false)
-        setUsesChronometer(false)
-        val views = liveRemoteViews(context, title, running, countDown, whenMs, actions)
-        setStyle(NotificationCompat.DecoratedCustomViewStyle())
-        setCustomContentView(views)
-        setCustomBigContentView(views)
+        // Custom views and a non-standard style both disqualify promotion.
+        setStyle(null)
+        setCustomContentView(null)
+        setCustomBigContentView(null)
+        setCustomHeadsUpContentView(null)
         if (running) {
             setWhen(whenMs)
+            setShowWhen(true)
+            setUsesChronometer(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                setChronometerCountDown(countDown)
+            }
+            setContentText(null)
             setRequestPromotedOngoing(true)
         } else {
+            setUsesChronometer(false)
+            setShowWhen(false)
             setRequestPromotedOngoing(false)
-        }
-        return this
-    }
-
-    fun liveRemoteViews(
-        context: Context,
-        title: CharSequence,
-        running: Boolean,
-        countDown: Boolean,
-        whenMs: Long,
-        actions: List<Pair<CharSequence, PendingIntent>> = emptyList()
-    ): RemoteViews {
-        val views = RemoteViews(context.packageName, R.layout.notification_live_chronometer)
-        views.setTextViewText(R.id.live_title, title)
-        val base = chronometerBase(whenMs)
-        if (running) {
-            views.setChronometer(R.id.live_chronometer, base, null, true)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                views.setChronometerCountDown(R.id.live_chronometer, countDown)
-            }
-        } else {
-            views.setChronometer(R.id.live_chronometer, base, null, false)
             val seconds = if (countDown) {
                 ((whenMs - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
             } else {
                 ((System.currentTimeMillis() - whenMs) / 1000).coerceAtLeast(0)
             }
-            views.setTextViewText(R.id.live_chronometer, DateUtils.formatElapsedTime(seconds))
+            setContentText(DateUtils.formatElapsedTime(seconds))
         }
-        views.bindActions(actions)
-        return views
-    }
-
-    private fun RemoteViews.bindActions(actions: List<Pair<CharSequence, PendingIntent>>) {
-        val slots = listOf(R.id.live_action_1, R.id.live_action_2)
-        if (actions.isEmpty()) {
-            setViewVisibility(R.id.live_actions, View.GONE)
-            return
-        }
-        setViewVisibility(R.id.live_actions, View.VISIBLE)
-        slots.forEachIndexed { i, id ->
-            val action = actions.getOrNull(i)
-            if (action == null) {
-                setViewVisibility(id, View.GONE)
-            } else {
-                setViewVisibility(id, View.VISIBLE)
-                setTextViewText(id, action.first)
-                setOnClickPendingIntent(id, action.second)
-            }
-        }
+        return this
     }
 }

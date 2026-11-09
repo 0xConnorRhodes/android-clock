@@ -1,5 +1,17 @@
 #+title: clock changelog
 
+* clock: promotable chronometer again; readable actions on the dark shade; v25
+<2026-11-08 Sun>
+
+v23/v24 drew the elapsed time and Pause/Lap in a custom RemoteViews so the
+shade number would be large. That view is ineligible for
+=FLAG_PROMOTED_ONGOING=, so the status-bar Live Update disappeared, and the
+layout's theme colors resolve against the app theme - on the phone's dark
+shade the time and both button labels were dark-on-dark. The notification
+is a platform chronometer again (=setUsesChronometer=, no custom view) with
+platform Pause/Lap actions, which SystemUI colors for the shade and can
+promote into the chip and the large card.
+
 * clock: the platform clock shade card pills + title under the large time; v24
 <2026-11-08 Sun>
 

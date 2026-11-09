@@ -479,7 +479,6 @@ class TimerService : Service() {
                 val title = timerObject.label.value?.takeIf { it.isNotBlank() }
                     ?: getString(R.string.timer)
                 applyLiveChronometer(
-                    context = this@TimerService,
                     title = title,
                     running = running,
                     countDown = true,
