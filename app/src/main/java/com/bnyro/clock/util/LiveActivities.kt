@@ -1,9 +1,11 @@
 package com.bnyro.clock.util
 
+import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import android.text.format.DateUtils
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import com.bnyro.clock.R
@@ -77,7 +79,8 @@ object LiveActivities {
         title: CharSequence,
         running: Boolean,
         countDown: Boolean,
-        whenMs: Long
+        whenMs: Long,
+        actions: List<Pair<CharSequence, PendingIntent>> = emptyList()
     ): NotificationCompat.Builder {
         setOngoing(true)
         setOnlyAlertOnce(true)
@@ -88,7 +91,7 @@ object LiveActivities {
         // Chronometer in the custom view is the time.
         setShowWhen(false)
         setUsesChronometer(false)
-        val views = liveRemoteViews(context, title, running, countDown, whenMs)
+        val views = liveRemoteViews(context, title, running, countDown, whenMs, actions)
         setStyle(NotificationCompat.DecoratedCustomViewStyle())
         setCustomContentView(views)
         setCustomBigContentView(views)
@@ -106,7 +109,8 @@ object LiveActivities {
         title: CharSequence,
         running: Boolean,
         countDown: Boolean,
-        whenMs: Long
+        whenMs: Long,
+        actions: List<Pair<CharSequence, PendingIntent>> = emptyList()
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.notification_live_chronometer)
         views.setTextViewText(R.id.live_title, title)
@@ -125,6 +129,26 @@ object LiveActivities {
             }
             views.setTextViewText(R.id.live_chronometer, DateUtils.formatElapsedTime(seconds))
         }
+        views.bindActions(actions)
         return views
+    }
+
+    private fun RemoteViews.bindActions(actions: List<Pair<CharSequence, PendingIntent>>) {
+        val slots = listOf(R.id.live_action_1, R.id.live_action_2)
+        if (actions.isEmpty()) {
+            setViewVisibility(R.id.live_actions, View.GONE)
+            return
+        }
+        setViewVisibility(R.id.live_actions, View.VISIBLE)
+        slots.forEachIndexed { i, id ->
+            val action = actions.getOrNull(i)
+            if (action == null) {
+                setViewVisibility(id, View.GONE)
+            } else {
+                setViewVisibility(id, View.VISIBLE)
+                setTextViewText(id, action.first)
+                setOnClickPendingIntent(id, action.second)
+            }
+        }
     }
 }

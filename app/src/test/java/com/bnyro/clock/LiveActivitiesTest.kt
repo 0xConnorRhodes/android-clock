@@ -1,7 +1,9 @@
 package com.bnyro.clock
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
@@ -139,5 +141,37 @@ class LiveActivitiesTest {
             nowElapsed = 100_000L
         )
         assertEquals(95_000L, base)
+    }
+
+    @Test
+    fun liveRemoteViewsBindsTwoActionPills() {
+        val pi = PendingIntent.getBroadcast(
+            context,
+            1,
+            Intent("com.bnyro.clock.TEST"),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val views = LiveActivities.liveRemoteViews(
+            context = context,
+            title = "Stopwatch",
+            running = true,
+            countDown = false,
+            whenMs = 1_000L,
+            actions = listOf("Pause" to pi, "Lap" to pi)
+        )
+        assertNotNull(views)
+        val n = NotificationCompat.Builder(context, NotificationHelper.STOPWATCH_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .applyLiveChronometer(
+                context = context,
+                title = "Stopwatch",
+                running = true,
+                countDown = false,
+                whenMs = 1_000L,
+                actions = listOf("Pause" to pi, "Lap" to pi)
+            )
+            .build()
+        assertEquals(0, n.actions?.size ?: 0)
+        assertNotNull(n.contentView)
     }
 }

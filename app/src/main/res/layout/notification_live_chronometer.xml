@@ -1,40 +1,84 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  the platform clock shade card: large ticking time on the right, title on the
-  left. The decorated system header supplies the app name "Clock". 32sp
-  matches the promoted-header chronometer; the tiny `Title · 00:17`
-  when-slot is hidden by the builder.
+  the platform clock shade card:
+    [icon] Clock                         00:08
+           Stopwatch
+           [ Pause ]  [ Lap ]
+  Decorated header supplies "Clock". Large time is top-right; title sits
+  on the left at the time's baseline; pill actions match the two-button row.
 -->
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="44dp"
+    android:orientation="vertical"
     android:paddingTop="0dp"
     android:paddingBottom="2dp">
 
-    <Chronometer
-        android:id="@+id/live_chronometer"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_alignParentEnd="true"
-        android:layout_alignParentTop="true"
-        android:fontFamily="sans-serif-medium"
-        android:fontFeatureSettings="tnum"
-        android:includeFontPadding="false"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="32sp" />
-
-    <TextView
-        android:id="@+id/live_title"
+    <RelativeLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_alignParentStart="true"
-        android:layout_alignParentTop="true"
-        android:layout_marginEnd="12dp"
+        android:minHeight="36dp">
+
+        <Chronometer
+            android:id="@+id/live_chronometer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentEnd="true"
+            android:layout_alignParentTop="true"
+            android:fontFamily="sans-serif-medium"
+            android:fontFeatureSettings="tnum"
+            android:includeFontPadding="false"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="32sp" />
+
+        <TextView
+            android:id="@+id/live_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignBottom="@id/live_chronometer"
+            android:layout_alignParentStart="true"
+            android:layout_marginEnd="12dp"
+            android:layout_toStartOf="@id/live_chronometer"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="16sp" />
+    </RelativeLayout>
+
+    <LinearLayout
+        android:id="@+id/live_actions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:layout_toStartOf="@id/live_chronometer"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textColor="?android:attr/textColorPrimary"
-        android:textSize="16sp" />
-</RelativeLayout>
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/live_action_1"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/notification_live_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/live_action_2"
+            android:layout_width="0dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/notification_live_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="?android:attr/textColorPrimary"
+            android:textSize="14sp" />
+    </LinearLayout>
+</LinearLayout>

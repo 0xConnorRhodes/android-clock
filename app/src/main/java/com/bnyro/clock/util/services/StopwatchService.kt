@@ -227,25 +227,36 @@ class StopwatchService : Service() {
         val elapsed = row.elapsed(System.currentTimeMillis())
         val title = row.label?.takeIf { it.isNotBlank() } ?: getString(R.string.stopwatch)
         val running = state == WatchState.RUNNING
+        val actions = when (state) {
+            WatchState.RUNNING -> listOf(
+                getString(R.string.pause) to actionIntent(
+                    PAUSE_RESUME_ACTION_REQUEST_CODE, ACTION_PAUSE_RESUME, row.id
+                ),
+                getString(R.string.lap) to actionIntent(
+                    LAP_ACTION_REQUEST_CODE, ACTION_LAP, row.id
+                )
+            )
+            WatchState.PAUSED -> listOf(
+                getString(R.string.resume) to actionIntent(
+                    PAUSE_RESUME_ACTION_REQUEST_CODE, ACTION_PAUSE_RESUME, row.id
+                ),
+                getString(R.string.stop) to actionIntent(
+                    STOP_ACTION_REQUEST_CODE, ACTION_STOP, row.id
+                )
+            )
+            else -> emptyList()
+        }
         return NotificationCompat.Builder(this, NotificationHelper.STOPWATCH_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(contentIntent)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
-            .apply {
-                // the platform clock running card is Pause + Lap only; Stop stays
-                // on the paused card so the notification can still end it.
-                if (state != WatchState.IDLE) {
-                    addAction(pauseResumeAction(state, row.id))
-                    if (running) addAction(lapAction(row.id))
-                    else addAction(stopAction(row.id))
-                }
-            }
             .applyLiveChronometer(
                 context = this,
                 title = title,
                 running = running,
                 countDown = false,
-                whenMs = System.currentTimeMillis() - elapsed
+                whenMs = System.currentTimeMillis() - elapsed,
+                actions = actions
             )
             .build()
     }
@@ -256,31 +267,15 @@ class StopwatchService : Service() {
         else -> WatchState.IDLE
     }
 
-    private fun getAction(title: String, requestCode: Int, action: String, id: String) =
-        NotificationCompat.Action.Builder(
-            null,
-            title,
-            PendingIntent.getBroadcast(
-                this,
-                requestCode,
-                Intent(STOPWATCH_INTENT_ACTION).setPackage(packageName)
-                    .putExtra(ACTION_EXTRA_KEY, action)
-                    .putExtra(ID_EXTRA_KEY, id),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        ).build()
-
-    private fun stopAction(id: String) =
-        getAction(getString(R.string.stop), STOP_ACTION_REQUEST_CODE, ACTION_STOP, id)
-
-    private fun pauseResumeAction(state: WatchState, id: String): NotificationCompat.Action {
-        val text =
-            if (state == WatchState.RUNNING) getString(R.string.pause) else getString(R.string.resume)
-        return getAction(text, PAUSE_RESUME_ACTION_REQUEST_CODE, ACTION_PAUSE_RESUME, id)
-    }
-
-    private fun lapAction(id: String) =
-        getAction(getString(R.string.lap), LAP_ACTION_REQUEST_CODE, ACTION_LAP, id)
+    private fun actionIntent(requestCode: Int, action: String, id: String) =
+        PendingIntent.getBroadcast(
+            this,
+            requestCode,
+            Intent(STOPWATCH_INTENT_ACTION).setPackage(packageName)
+                .putExtra(ACTION_EXTRA_KEY, action)
+                .putExtra(ID_EXTRA_KEY, id),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
     private val binder = LocalBinder()
     override fun onBind(intent: Intent) = binder

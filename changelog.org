@@ -1,5 +1,15 @@
 #+title: clock changelog
 
+* clock: the platform clock shade card pills + title under the large time; v24
+<2026-11-08 Sun>
+
+v23's large Chronometer sat on the same row as "Stopwatch" with the
+system's text actions. the platform clock puts the time on the right of the
+header block, "Stopwatch" under "Clock", and two equal Pause/Lap pills.
+The custom RemoteViews now use that structure and draw the pills itself
+(system addAction is not used for the running stopwatch, so the AVD and
+phone match).
+
 * clock: large platform chronometer on the shade card; v23
 <2026-11-08 Sun>
 
