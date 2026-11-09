@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  the platform clock shade card: large ticking time on the right, title on the
-  left. The decorated system header supplies the app name "Clock". 32sp
-  matches the promoted-header chronometer; the tiny `Title · 00:17`
-  when-slot is hidden by the builder.
+  the platform clock shade card:
+    [icon] Clock                         00:08
+           Stopwatch
+           Pause  Lap
+  The decorated system header supplies "Clock". The Chronometer is pulled
+  up into that header row (negative margin); the title sits on the next
+  line. 32sp matches the promoted-header size.
 -->
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="44dp"
+    android:minHeight="28dp"
     android:paddingTop="0dp"
     android:paddingBottom="2dp">
 
@@ -18,6 +21,7 @@
         android:layout_height="wrap_content"
         android:layout_alignParentEnd="true"
         android:layout_alignParentTop="true"
+        android:layout_marginTop="-36dp"
         android:fontFamily="sans-serif-medium"
         android:fontFeatureSettings="tnum"
         android:includeFontPadding="false"
@@ -31,7 +35,6 @@
         android:layout_alignParentStart="true"
         android:layout_alignParentTop="true"
         android:layout_marginEnd="12dp"
-        android:layout_marginTop="8dp"
         android:layout_toStartOf="@id/live_chronometer"
         android:ellipsize="end"
         android:maxLines="1"
