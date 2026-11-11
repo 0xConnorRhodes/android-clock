@@ -309,7 +309,7 @@ clock app never got a push endpoint - API changes only reached the phone on
 periodic/app-open sync, minutes late (the 2m E2E timer expired unseen and
 became a missed-timer notice). Registration now goes through
 =tryUseCurrentOrDefaultDistributor= first, the same pattern as
-agent_messenger/devsession/health. Verified the distributor pipeline itself
+devsession/health. Verified the distributor pipeline itself
 is alive by pushing to devsession's ntfy.sh endpoint (delivered in 20 s).
 Needs a rebuild.
 
