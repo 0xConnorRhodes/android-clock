@@ -43,8 +43,13 @@ e2e_dump() {
 }
 
 # Substring match against every text/content-desc attribute value on screen.
+# Attribute values containing a literal double quote (e.g. the search empty
+# state 'No notes match "zzquiz".') are emitted by uiautomator with SINGLE
+# quotes - match both quoting styles.
 e2e_text_on_screen() { # SUBSTRING
-    e2e_dump | grep -oE '(text|content-desc)="[^"]*"' | cut -d'"' -f2 | grep -qF -- "$1"
+    e2e_dump | grep -oE "(text|content-desc)=(\"[^\"]*\"|'[^']*')" |
+        sed -E "s/^[^=]+=//; s/^\"//; s/\"\$//; s/^'//; s/'\$//" |
+        grep -qF -- "$1"
 }
 
 # Wait until a node whose text or content-desc contains SUBSTRING shows up.
