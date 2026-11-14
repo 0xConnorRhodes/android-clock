@@ -140,5 +140,4 @@ dependencies {
 
     // Sync with api.example.invalid/clock (see sync/ package)
     implementation(libs.work.runtime.ktx)
-    implementation(libs.unifiedpush.connector)
 }

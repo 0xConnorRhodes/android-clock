@@ -23,6 +23,7 @@ object NotificationHelper {
     const val ALARM_CHANNEL = "alarm"
     const val MISSED_ALARM_CHANNEL = "missed_alarm"
     const val SYNC_CHANNEL = "sync"
+    const val REMOTE_COMMANDS_CHANNEL = "remote_commands"
 
     val vibrationPattern = longArrayOf(1000, 1000, 1000, 1000, 1000)
 
@@ -107,6 +108,14 @@ object NotificationHelper {
                 NotificationManagerCompat.IMPORTANCE_MIN
             )
                 .setName(context.getString(R.string.sync_channel))
+                .build(),
+            NotificationChannelCompat.Builder(
+                REMOTE_COMMANDS_CHANNEL,
+                NotificationManagerCompat.IMPORTANCE_DEFAULT
+            )
+                .setName(context.getString(R.string.remote_commands_channel))
+                .setSound(null, null)
+                .setVibrationEnabled(false)
                 .build()
         )
 

@@ -94,15 +94,19 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- UnifiedPush wake (fork divergence): the ntfy distributor delivers server-side
-             clock changes while the app is backgrounded/dozing. -->
-        <service
-                android:name=".sync.ClockPushService"
-                android:exported="false">
+        <!-- Remote command front door (fork divergence, since v16): the launcher fires
+             this translucent trampoline with the gadget `intent` command; the command is
+             applied locally and synced, replacing the old REST + UnifiedPush route. -->
+        <activity
+                android:name=".remote.RemoteCommandActivity"
+                android:exported="true"
+                android:excludeFromRecents="true"
+                android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
-                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+                <action android:name="com.bnyro.clock.remote.COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-        </service>
+        </activity>
 
         <!-- FGS-start hop when a background start is refused (see ServiceKicker). -->
         <receiver

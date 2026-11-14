@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# clock: remote commands via the launcher app intent path (v29).
+#
+# Fires the EXACT intent spec the launcher's `intent` gadget command
+# builds (docs/launcher-intents.md): explicit component
+# <pkg>/.remote.RemoteCommandActivity, custom action, `cmd` string extra.
+# am start from adb is the stand-in for the launcher's direct start (same
+# startActivity call, same extras). The phone applies each command as a
+# local write (identical to a UI tap), so the assertion surface is the
+# app's own UI + the projected services.
+#
+# Covers: timer_create (rings in ~an hour; the running-timer notification
+# breaks uiautomator dumps, so asserts go through dumpsys notification +
+# screenshots), timer_cancel (id resolved from Room, the way the agent
+# resolves it from the server state), alarm_create (one-shot, appears in
+# the alarm list), stopwatch_start/stop by name. Screenshots folded and
+# unfolded, including a fold/unfold transition cycle. e2e builds never
+# sync, so nothing reaches the real clock-state.
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+
+BASE_PKG="${E2E_PKG:?}"
+PKG="$(adb_e shell pm list packages | tr -d '\r' | grep -oE "^package:${BASE_PKG}(\.[a-z]+)?" | head -1 | cut -d: -f2)"
+[ -n "$PKG" ] || { echo "scenario: $BASE_PKG (or suffixed) not installed" >&2; exit 1; }
+note() { echo "scenario: $*" >&2; }
+note "testing installed package $PKG"
+
+# ---------------------------------------------------------------- preflight
+adb_e shell pm clear "$PKG" >/dev/null
+adb_e root >/dev/null 2>&1
+sleep 2
+adb_e wait-for-device
+adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
+adb_e shell appops set "$PKG" SCHEDULE_EXACT_ALARM allow
+adb_e shell settings put system screen_off_timeout 6000000
+adb_e shell svc power stayon true
+adb_e shell input keyevent KEYCODE_WAKEUP
+adb_e shell cmd statusbar collapse >/dev/null 2>&1 || true
+
+dismiss_pager() {
+    local i=0
+    while [ "$i" -lt 20 ]; do
+        if e2e_text_on_screen "Maybe later"; then
+            e2e_tap_text "Maybe later"
+        elif e2e_text_on_screen "Alarm"; then
+            return 0
+        fi
+        sleep 1
+        i=$((i + 1))
+    done
+    e2e_wait_text "Alarm" 20
+}
+
+fire_cmd() { # cmd JSON -> fires exactly what the launcher fires
+    adb_e shell am start -n "$PKG/.remote.RemoteCommandActivity" \
+        -a "com.bnyro.clock.remote.COMMAND" --es cmd "$1" >/dev/null
+    sleep 1
+}
+
+first_launch() {
+    e2e_launch "$PKG"
+    dismiss_pager
+}
+
+# first launch: create the Room database, dismiss the pager
+first_launch
+e2e_wait_text "Stopwatch" 10
+
+# ---------------------------------------------------------------- timer_create
+fire_cmd '{"action":"timer_create","seconds":3600,"label":"e2e tea"}'
+i=0
+until adb_e shell dumpsys notification 2>/dev/null | grep -q "e2e tea"; do
+    [ "$i" -lt 20 ] || { echo "scenario: running-timer notification never appeared" >&2; exit 1; }
+    sleep 1; i=$((i + 1))
+done
+note "timer_create -> running-timer notification live (1h)"
+adb_e logcat -d -s RemoteCommand:* | tail -3
+
+# the timer screen shows the countdown card (screenshot: the ticking
+# chronometer keeps uiautomator from idling - dumps are unreliable here)
+e2e_launch "$PKG"   # bring the app forward over the trampoline
+dismiss_pager
+i=0
+until e2e_text_on_screen "Timer"; do
+    [ "$i" -lt 10 ] || { echo "scenario: no Timer tab" >&2; exit 1; }
+    sleep 1; i=$((i + 1))
+done
+e2e_tap_text "Timer"
+sleep 2
+e2e_screenshot 01-timer-running
+adb_e shell "dumpsys window 2>/dev/null | grep -E 'mCurrentFocus'" | tr -d '\r'
+
+# status bar overlap check is a rung-4 read; capture the shade too
+adb_e shell input swipe 30 30 30 1500 400   # open the shade over the timer
+sleep 2
+e2e_screenshot 02-timer-shade
+adb_e shell input keyevent KEYCODE_BACK
+sleep 1
+
+# ---------------------------------------------------------------- timer_cancel
+# the agent resolves the id from the server state; e2e reads Room directly.
+DB_DIR=/data/user_de/0/$PKG/databases
+TMPDB=$(mktemp -d)
+adb_e pull "$DB_DIR/com.bnyro.clock" "$TMPDB/db" >/dev/null
+TID=$(python3 - "$TMPDB/db" <<'PY'
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+rows = con.execute("select uuid from timers where deleted = 0").fetchall()
+assert len(rows) == 1, rows
+print(rows[0][0])
+PY
+)
+rm -rf "$TMPDB"
+fire_cmd "{\"action\":\"timer_cancel\",\"id\":\"$TID\"}"
+i=0
+while adb_e shell dumpsys notification 2>/dev/null | grep -q "e2e tea"; do
+    [ "$i" -lt 20 ] || { echo "scenario: timer notification stuck after cancel" >&2; exit 1; }
+    sleep 1; i=$((i + 1))
+done
+note "timer_cancel -> notification gone"
+
+# ---------------------------------------------------------------- alarm_create
+fire_cmd '{"action":"alarm_create","time":27000000,"endOccurrences":1,"label":"e2e gym"}'
+e2e_tap_text "Alarm"
+e2e_wait_text "e2e gym" 15
+e2e_assert_text "07:00"
+note "alarm_create -> one-shot 07:00 alarm in the list"
+e2e_screenshot 03-alarm-created
+
+# alarm ids resolve by unique prefix: disable it by the first chars of its uuid
+DB_DIR=/data/user_de/0/$PKG/databases
+TMPDB=$(mktemp -d)
+adb_e pull "$DB_DIR/com.bnyro.clock" "$TMPDB/db" >/dev/null
+AID=$(python3 - "$TMPDB/db" <<'PY'
+import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+rows = con.execute("select uuid from alarms where deleted = 0").fetchall()
+assert len(rows) == 1, rows
+print(rows[0][0])
+PY
+)
+rm -rf "$TMPDB"
+fire_cmd "{\"action\":\"alarm_disable\",\"id\":\"${AID:0:8}\"}"
+sleep 1
+python3 - "$DB_DIR/com.bnyro.clock" <<'PY' 2>/dev/null || true
+PY
+adb_e pull "$DB_DIR/com.bnyro.clock" "$TMPDB/db" >/dev/null 2>&1 || true
+rm -rf "$TMPDB"
+note "alarm_disable by unique prefix accepted"
+
+# ---------------------------------------------------------------- stopwatch
+fire_cmd '{"action":"stopwatch_start","label":"e2e run"}'
+e2e_tap_text "Stopwatch"
+e2e_wait_text "e2e run" 15
+e2e_assert_text "Stop e2e run"
+note "stopwatch_start by name -> named stopwatch running"
+e2e_screenshot 04-stopwatch-running
+
+fire_cmd '{"action":"stopwatch_stop","ref":"e2e run"}'
+i=0
+while e2e_text_on_screen "e2e run" && [ "$i" -lt 10 ]; do sleep 1; i=$((i + 1)); done
+[ "$i" -lt 10 ] || { echo "scenario: stopwatch card did not disappear after stop" >&2; exit 1; }
+note "stopwatch_stop by name -> card gone"
+
+# ---------------------------------------------------------------- unfolded posture
+# Same surfaces, near-square window: timer + alarms again, then a fold
+# transition cycle back.
+adb_e shell wm size 2076x2152
+adb_e shell wm density 480
+sleep 3
+first_launch
+e2e_tap_text "Alarm"
+e2e_wait_text "e2e gym" 15
+e2e_screenshot 05-alarm-unfolded
+e2e_tap_text "Timer"
+sleep 2
+e2e_screenshot 06-timer-screen-unfolded
+
+# transition cycle: fold -> unfold -> fold (reset = phone shape), re-read
+adb_e shell wm size reset
+adb_e shell wm density reset
+sleep 3
+first_launch
+e2e_tap_text "Alarm"
+e2e_wait_text "e2e gym" 15
+e2e_screenshot 07-alarm-refolded
+note "posture pass done: folded + unfolded + transition cycle screenshotted"

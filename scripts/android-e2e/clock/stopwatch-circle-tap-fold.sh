@@ -24,7 +24,6 @@ sleep 2
 adb_e install -r "$APK" >/dev/null
 adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 adb_e shell appops set "$PKG" SCHEDULE_EXACT_ALARM allow
-adb_e shell cmd uimode night yes   # Connor's phone is dark; the white glow needs a dark surface
 adb_e shell settings put system screen_off_timeout 6000000
 adb_e shell svc power stayon true
 adb_e shell input keyevent KEYCODE_WAKEUP
@@ -58,8 +57,7 @@ go_ring() { # launch, clear the intro pager, open the Stopwatch tab
     e2e_wait_text "Resume" 10
 }
 
-# Ring node: the largest android.widget.ProgressBar in the dump. Prints "cx cy w h".
-ring_geom() {
+ring_center() {
     e2e_dump | python3 -c '
 import re, sys
 xml = sys.stdin.read()
@@ -73,87 +71,26 @@ for node in re.finditer(r"<node [^>]*>", xml):
     if not bm:
         continue
     x1, y1, x2, y2 = map(int, bm.groups())
-    cands.append(((x2 - x1) * (y2 - y1), (x1 + x2) // 2, (y1 + y2) // 2, x2 - x1, y2 - y1))
+    cands.append(((x2 - x1) * (y2 - y1), (x1 + x2) // 2, (y1 + y2) // 2))
 if not cands:
-    sys.exit("ring_geom: no ProgressBar (ring) node in dump")
-_, cx, cy, w, h = max(cands)
-print(cx, cy, w, h)
+    sys.exit("ring_center: no ProgressBar (ring) node in dump")
+print(max(cands)[1], max(cands)[2])
 '
 }
 
 tap_ring() { # DX DY
-    local dx dy cx cy
+    local center dx dy
     read -r dx dy <<EOF
 $1 $2
 EOF
-    read -r cx cy _ _ <<< "$(ring_geom)"
-    adb_e shell input tap $(( cx + dx )) $(( cy + dy ))
+    center=$(ring_center)
+    adb_e shell input tap $(( ${center% *} + dx )) $(( ${center#* } + dy ))
 }
 
 # sha256 of the 340x180 px region centered on the ring's digits. CX CY PNG.
 digits_sig() {
-    (ffmpeg -v error -i "$3" -vf "crop=340:180:$(( $1 - 170 )):$(( $2 - 90 ))" \
-        -f rawvideo -pix_fmt rgb24 - 2>/dev/null | sha256sum | cut -d' ' -f1) || true
-}
-
-# sha256 of an off-text interior band (between digits and ring). PNG CX CY W H.
-glow_sig() {
-    local cw=$(( $4 * 24 / 100 )) ch=$(( $5 * 10 / 100 ))
-    local x0=$(( $2 - cw / 2 )) y0=$(( $3 - ch / 2 ))
-    (ffmpeg -v error -i "$1" -vf "crop=$cw:$ch:$x0:$y0" \
-        -f rawvideo -pix_fmt rgb24 - 2>/dev/null | sha256sum | cut -d' ' -f1) || true
-}
-
-display_id() { # HWC_DISPLAY_INDEX -> 64-bit id
-    adb_e shell dumpsys SurfaceFlinger --display-id 2>/dev/null | tr -d '\r' \
-        | grep "(HWC display $1)" | grep -oE 'Display [0-9]+' | head -1 | awk '{print $2}'
-}
-
-# Tap inside the ring, then take three caps immediately after touch-up (the
-# display id is resolved from the HWC index first).
-# input CLI completes only after injection, so these land inside the ~450ms
-# glow window). The off-text interior band of at least one cap must differ
-# from a settled cap taken 0.8s later (digits never reach that band, so the
-# glow is the only transient there). Retries 3x, restoring the toggle state
-# after each miss. Args: DX DY PREFIX DISPLAY_ID (empty = plain screencap).
-glow_probe() {
-    local dx="$1" dy="$2" prefix="$3" hwc="$4"
-    local attempt a b cap settled cx cy w h cw ch midy x0 y0 f disp
-    disp=$(display_id "$hwc")
-    local capcmd="screencap -p /sdcard/e2e_glow.png"
-    [ -n "$disp" ] && capcmd="screencap -d $disp -p /sdcard/e2e_glow.png"
-    read -r cx cy w h <<< "$(ring_geom)"
-    cw=$((w * 24 / 100)); ch=$((h * 10 / 100))
-    midy=$((cy - h * 28 / 100)); x0=$((cx - cw / 2)); y0=$((midy - ch / 2))
-    for attempt in 1 2 3; do
-        timeout 20 adb -s "$ANDROID_SERIAL" shell input tap $(( cx + dx )) $(( cy + dy )) || true  # up starts the glow
-        for f in 0 1 2 3; do
-            timeout 20 adb -s "$ANDROID_SERIAL" shell "$capcmd" >/dev/null 2>&1 || true
-            timeout 20 adb -s "$ANDROID_SERIAL" pull /sdcard/e2e_glow.png "$E2E_OUT/$prefix-mid-$attempt-$f.png" >/dev/null 2>&1 || true
-            timeout 10 adb -s "$ANDROID_SERIAL" shell rm -f /sdcard/e2e_glow.png >/dev/null 2>&1 || true
-            sleep 0.25
-        done
-        sleep 0.8
-        timeout 20 adb -s "$ANDROID_SERIAL" shell "$capcmd" >/dev/null 2>&1 || true
-        settled="$E2E_OUT/$prefix-settled-$attempt.png"
-        timeout 20 adb -s "$ANDROID_SERIAL" pull /sdcard/e2e_glow.png "$settled" >/dev/null 2>&1 || true
-        timeout 10 adb -s "$ANDROID_SERIAL" shell rm -f /sdcard/e2e_glow.png >/dev/null 2>&1 || true
-        b=$(glow_sig "$settled" "$cx" "$midy" "$w" "$h" 2>/dev/null)
-        for f in 0 1 2 3; do
-            cap="$E2E_OUT/$prefix-mid-$attempt-$f.png"
-            [ -s "$cap" ] || continue
-            a=$(glow_sig "$cap" "$cx" "$midy" "$w" "$h" 2>/dev/null)
-            if [ -n "$a" ] && [ -n "$b" ] && [ "$a" != "$b" ]; then
-                note "glow visible mid-animation ($prefix: attempt $attempt cap $f)"
-                return 0
-            fi
-        done
-        note "glow attempt $attempt missed the window; restoring state, retrying"
-        timeout 20 adb -s "$ANDROID_SERIAL" shell input tap $(( cx + dx )) $(( cy + dy )) || true  # undo the toggle
-        sleep 0.6
-    done
-    echo "scenario(fold): interior glow never caught in the mid-animation band" >&2
-    exit 1
+    ffmpeg -v error -i "$3" -vf "crop=340:180:$(( $1 - 170 )):$(( $2 - 90 ))" \
+        -f rawvideo -pix_fmt rgb24 - 2>/dev/null | sha256sum | cut -d' ' -f1
 }
 
 cap_display() { # HWC_DISPLAY_INDEX OUT - screencap of one display. exec-out
@@ -217,12 +154,12 @@ note "displays: $DISPLAYS"
 posture
 go_ring
 shot 0 01-unfold-ring-fresh
-glow_probe 300 0 unfold-start 0     # off-center tap: starts + catches the mid-glow
+tap_ring 300 0                      # off-center, inside the ring
 e2e_wait_text "Pause" 10
-read -r UX UY _ _ <<< "$(ring_geom)"
+read -r UX UY <<< "$(ring_center)"
 assert_counts "unfold: ring-tap start" 0 "$UX" "$UY"
 shot 0 02-unfold-ring-running
-glow_probe 0 0 unfold-pause 0       # center tap: pauses + catches the mid-glow
+tap_ring 0 0                        # center tap
 e2e_wait_text "Resume" 10
 assert_frozen "unfold: ring-tap pause" 0 "$UX" "$UY"
 shot 0 03-unfold-ring-paused
@@ -238,12 +175,12 @@ adb_e emu fold
 sleep 4
 posture
 go_ring
-glow_probe 250 0 fold-start 1
+tap_ring 250 0
 e2e_wait_text "Pause" 10
-read -r FX FY _ _ <<< "$(ring_geom)"
+read -r FX FY <<< "$(ring_center)"
 assert_counts "fold: ring-tap start" 1 "$FX" "$FY"
 shot 1 04-fold-ring-running
-glow_probe 0 0 fold-pause 1
+tap_ring 0 0
 e2e_wait_text "Resume" 10
 assert_frozen "fold: ring-tap pause" 1 "$FX" "$FY"
 shot 1 05-fold-ring-paused

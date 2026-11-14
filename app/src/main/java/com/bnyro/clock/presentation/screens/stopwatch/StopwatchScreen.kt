@@ -2,8 +2,6 @@ package com.bnyro.clock.presentation.screens.stopwatch
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -55,7 +53,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,8 +63,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -99,9 +94,6 @@ import kotlinx.coroutines.launch
 
 /** The progress ring of the ring-mode stopwatch; tapping anywhere on it toggles the watch. */
 const val StopwatchRingTapTag = "stopwatch_ring_tap"
-
-/** Interior glow layer behind the digits, lit briefly on each circle tap toggle. */
-const val StopwatchRingGlowTag = "stopwatch_ring_glow"
 
 /**
  * Stopwatch screen. Hybrid layout: the classic big-ring UI (with laps) stays for the legacy
@@ -771,47 +763,10 @@ private fun TimeDisplay(
     showProgress: Boolean = true,
     onToggle: (() -> Unit)? = null
 ) {
-    // Interior glow (the agent mockup option D): each circle tap toggle restarts a
-    // soft white radial fill inside the ring - fades in fast (130ms), out
-    // slower (320ms), ~28% peak alpha at the center. Drawn before the digits
-    // so it paints behind them, and clipped to the circle so it never spills
-    // past the ring. The tween runs in composition scope, so Compose scales it
-    // with the system animator duration scale (0 = instant, effectively off).
-    val glowTrigger = remember { mutableIntStateOf(0) }
-    val glowAlpha = remember { Animatable(0f) }
-    LaunchedEffect(glowTrigger.intValue) {
-        if (glowTrigger.intValue == 0) return@LaunchedEffect
-        glowAlpha.snapTo(0f) // a tap mid-glow restarts cleanly, never stacks
-        glowAlpha.animateTo(1f, tween(durationMillis = 130))
-        glowAlpha.animateTo(0f, tween(durationMillis = 320))
-    }
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
-        if (showProgress) {
-            // First child: paints under the digits and the ring. Same size
-            // modifier chain as the ring, so layout is unchanged. Radial
-            // falloff: strongest at the center, feathered out to nothing
-            // before the ring band; clip keeps every pixel inside the circle.
-            Box(
-                modifier = Modifier
-                    .heightIn(0.dp, 320.dp)
-                    .aspectRatio(1f, true)
-                    .clip(CircleShape)
-                    .graphicsLayer { alpha = glowAlpha.value }
-                    .background(
-                        Brush.radialGradient(
-                            0f to Color.White.copy(alpha = 0.28f),
-                            0.5f to Color.White.copy(alpha = 0.14f),
-                            0.85f to Color.Transparent
-                        )
-                    )
-                    .then(
-                        if (onToggle != null) Modifier.testTag(StopwatchRingGlowTag) else Modifier
-                    )
-            )
-        }
         Box(
             modifier = innerModifier,
             contentAlignment = Alignment.Center
@@ -866,10 +821,7 @@ private fun TimeDisplay(
                             Modifier
                                 .testTag(StopwatchRingTapTag)
                                 .pointerInput(Unit) {
-                                    detectTapGestures {
-                                        glowTrigger.intValue++ // light the interior glow
-                                        currentOnToggle?.invoke()
-                                    }
+                                    detectTapGestures { currentOnToggle?.invoke() }
                                 }
                         } else {
                             Modifier

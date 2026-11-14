@@ -100,7 +100,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
     /* ---- the round trip (also used by the push receiver's pull) ---- */
 
     internal object Runner {
-        /** One push+pull; returns true on success. Shared with ClockPushService. */
+        /** One push+pull; returns true on success. */
         suspend fun sync(context: Context): Boolean {
             val container = (context.applicationContext as App).container
             val syncDao = container.syncDao
@@ -181,15 +181,6 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             }
             // acks that went out with this request are delivered; new ones (from step 4) stay
             for (ack in sentAcks) syncDao.removeAck(ack.type, ack.id, ack.updatedAt)
-
-            // 6. keep the push endpoint registered with the server (only when it changed)
-            state.pushEndpoint?.takeIf { it.isNotBlank() }?.let { endpoint ->
-                val registered = Preferences.instance.getString(Preferences.pushEndpointRegisteredKey, null)
-                if (registered != endpoint) {
-                    SyncApi.registerPush(deviceId, endpoint)
-                    Preferences.edit { putString(Preferences.pushEndpointRegisteredKey, endpoint) }
-                }
-            }
 
             syncDao.upsertState(
                 state.copy(

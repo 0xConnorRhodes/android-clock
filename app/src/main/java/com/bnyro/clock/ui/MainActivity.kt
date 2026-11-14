@@ -82,10 +82,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // UnifiedPush registration is idempotent; the distributor answers the endpoint
-        // to ClockPushService, which ships it to the server on the next sync.
-        com.bnyro.clock.sync.ClockPushService.register(this)
-
         val allPermissions = PermissionModel.allPermissions
         val requiredPermissions = allPermissions.any {
             !it.hasPermission(this)

@@ -4,7 +4,6 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 
 /** Minimal blocking client for the clock API; always call from a background thread. */
 object SyncApi {
@@ -12,16 +11,6 @@ object SyncApi {
 
     /** `POST /clock/sync`: push dirty docs + acks, pull everything changed since the cursor. */
     fun sync(body: JSONObject): JSONObject = request("POST", "/sync", body)
-
-    fun registerPush(deviceId: String, endpoint: String): JSONObject =
-        request(
-            "POST",
-            "/push/register",
-            JSONObject().put("deviceId", deviceId).put("endpoint", endpoint)
-        )
-
-    fun unregisterPush(deviceId: String): JSONObject =
-        request("DELETE", "/push/register/${URLEncoder.encode(deviceId, "UTF-8")}", null)
 
     private fun request(method: String, path: String, body: JSONObject?): JSONObject {
         val connection = URL(SyncConfig.BASE_URL + path).openConnection() as HttpURLConnection
