@@ -1,5 +1,48 @@
 #+title: clock changelog
 
+* clock: remote commands arrive as the launcher intents; UnifiedPush wake retired; v29
+<2026-11-14 Sat>
+
+the agent's clock commands no longer touch api.example.invalid. The phone
+now exposes one exported translucent command activity
+(`.remote.RemoteCommandActivity`, custom action
+=com.bnyro.clock.remote.COMMAND=, one =cmd= string extra holding the JSON
+command) that the launcher's arbitrary =intent= gadget command fires;
+the agent's skill and =scripts/bin/clock= print that exact intent payload.
+The command is a local write through the same repositories a UI tap uses,
+so TimerService/StopwatchService project it (timers ring, notifications
+live-update) and the next sync pushes it up - the server's read/sync/ntfy
+side is untouched, and clock-state updates within ~1s of the command.
+
+Command surface (ids resolve by unique prefix, case-insensitive;
+stopwatch refs also match names): timer create/pause/resume/add/cancel,
+alarm create (one-shot via =endOccurrences=1)/enable/disable/skip/delete,
+stopwatch start (unnamed singleton or named)/pause/resume/lap/reset/stop,
+and a bare =sync= poke. Refusals throw the raw reason into a notification
+on the new Remote commands channel - no sanitized errors. Protocol doc:
+=docs/launcher-intents.md=; executor semantics covered by
+RemoteCommandsTest (in-memory Room).
+
+The UnifiedPush wake left with the trigger route that needed it: the
+mutation REST routes and =POST /clock/push/register= are archived on the
+API (reads, /clock/sync, /clock/settings, /clock/act and the ntfy
+fan-out scheduler remain), ClockPushService is deleted, the connector
+dependency is dropped, and the app no longer registers with any push
+distributor. Server-side changes that are not the phone's own (ntfy
+button dismisses, scheduler occurrence bookkeeping) now land on the
+phone's next sync (app open, local change, ~15min periodic) instead of
+in 1–3s. SyncState keeps its pushEndpoint column (unused, no migration).
+E2E: scripts/android-e2e/clock/remote-command.sh fires the exact
+launcher-built intents (timer ring notification + cancel, one-shot
+alarm, named stopwatch, prefix ids) with folded/unfolded/transition
+screenshots.
+
+Gotcha worth repeating: TimerRepository/StopwatchRepository.saveLocal
+leave stamping to the caller - the first executor draft copied rows
+without a fresh updatedAt, so a remote cancel tied its own creation
+stamp and TimerService's reconcile (strictly-newer only) never stopped
+the timer (see learnings/remote-writes-must-restamp-updatedat.md).
+
 * clock: stopwatch ring tap glow (option D interior glow); v28
 <2026-11-14 Sat>
 
