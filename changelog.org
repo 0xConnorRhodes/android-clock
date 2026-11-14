@@ -1,5 +1,17 @@
 #+title: clock changelog
 
+* clock: stopwatch ring tap-to-toggle; v27
+<2026-11-13 Fri>
+
+Tapping anywhere in the ring-mode stopwatch circle (the progress ring and its
+interior, not just the center digits) toggles the watch: idle/paused starts or
+resumes, running pauses. It is an additional target alongside the play/pause
+FAB, lap, and stop controls, which are unchanged. The tap handler is a
+pointerInput on the ring's bounds - no new semantics node, so TalkBack users
+keep using the FAB, and the list view's long-press drag-reorder is untouched.
+E2E: `scripts/android-e2e/clock/stopwatch-circle-tap{,-fold}.sh` exercise
+start/pause from the circle in both fold postures.
+
 * clock: MetricStyle chronometer, the the platform clock shade card; v26
 <2026-11-09 Mon>
 

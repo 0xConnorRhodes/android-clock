@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# clock: ring (circle view) tap-to-toggle on the Pixel Fold form factors.
+# Run OUTSIDE the standard runner against a booted pixel_9_pro_fold AVD
+# (see the android-dev skill's fold section):
+#
+#   ANDROID_SERIAL=emulator-5577 E2E_OUT=/tmp/foldout E2E_PKG=com.bnyro.clock \
+#     scripts/android-e2e/clock/stopwatch-circle-tap-fold.sh <apk-path>
+#
+# Unfolded inner display (2076x2152): off-center ring tap starts the stopwatch
+# and it counts; center ring tap pauses and freezes; the play/pause FAB still
+# works. Then fold to the cover display (1080x2424) and repeat the ring-tap
+# start; then cycle fold/unfold twice more, screenshotting each final posture.
+# The elapsed digits have NO accessibility nodes (per-frame ticker), so
+# counting/frozen is checked by hashing a screenshot crop of the ring center.
+. "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
+
+APK="${1:?usage: stopwatch-circle-tap-fold.sh <apk-path>}"
+PKG="${E2E_PKG:?}"
+note() { echo "scenario(fold): $*" >&2; }
+
+adb_e wait-for-device
+adb_e root >/dev/null 2>&1
+sleep 2
+adb_e install -r "$APK" >/dev/null
+adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
+adb_e shell appops set "$PKG" SCHEDULE_EXACT_ALARM allow
+adb_e shell settings put system screen_off_timeout 6000000
+adb_e shell svc power stayon true
+adb_e shell input keyevent KEYCODE_WAKEUP
+adb_e shell cmd statusbar collapse >/dev/null 2>&1 || true
+
+# fresh state
+adb_e shell pm clear "$PKG" >/dev/null
+
+dismiss_pager() {
+    local i=0
+    while [ "$i" -lt 20 ]; do
+        if e2e_text_on_screen "Maybe later"; then
+            e2e_tap_text "Maybe later"
+        elif e2e_text_on_screen "Wait"; then
+            e2e_tap_text "Wait"    # SystemUI ANR dialog on a cold emulator
+        elif e2e_text_on_screen "Alarm"; then
+            return 0
+        fi
+        sleep 1
+        i=$((i + 1))
+    done
+    e2e_wait_text "Alarm" 20
+}
+
+go_ring() { # launch, clear the intro pager, open the Stopwatch tab
+    e2e_launch "$PKG"
+    dismiss_pager
+    e2e_wait_text "Stopwatch" 10
+    e2e_tap_text "Stopwatch"
+    sleep 1
+    e2e_wait_text "Resume" 10
+}
+
+ring_center() {
+    e2e_dump | python3 -c '
+import re, sys
+xml = sys.stdin.read()
+cands = []
+for node in re.finditer(r"<node [^>]*>", xml):
+    tag = node.group(0)
+    cm = re.search(r"class=\"([^\"]*)\"", tag)
+    if not cm or cm.group(1) != "android.widget.ProgressBar":
+        continue
+    bm = re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", tag)
+    if not bm:
+        continue
+    x1, y1, x2, y2 = map(int, bm.groups())
+    cands.append(((x2 - x1) * (y2 - y1), (x1 + x2) // 2, (y1 + y2) // 2))
+if not cands:
+    sys.exit("ring_center: no ProgressBar (ring) node in dump")
+print(max(cands)[1], max(cands)[2])
+'
+}
+
+tap_ring() { # DX DY
+    local center dx dy
+    read -r dx dy <<EOF
+$1 $2
+EOF
+    center=$(ring_center)
+    adb_e shell input tap $(( ${center% *} + dx )) $(( ${center#* } + dy ))
+}
+
+# sha256 of the 340x180 px region centered on the ring's digits. CX CY PNG.
+digits_sig() {
+    ffmpeg -v error -i "$3" -vf "crop=340:180:$(( $1 - 170 )):$(( $2 - 90 ))" \
+        -f rawvideo -pix_fmt rgb24 - 2>/dev/null | sha256sum | cut -d' ' -f1
+}
+
+cap_display() { # HWC_DISPLAY_INDEX OUT - screencap of one display. exec-out
+    # streams get a warning banner glued onto the PNG on multi-display AVDs;
+    # write to /sdcard and pull instead (same as shot()).
+    local hwc="$1" out="$2" id
+    id=$(adb_e shell dumpsys SurfaceFlinger --display-id 2>/dev/null | tr -d '\r' \
+        | grep "(HWC display $hwc)" | grep -oE 'Display [0-9]+' | head -1 | awk '{print $2}')
+    [ -n "$id" ] || { echo "scenario(fold): no display id for HWC display $hwc" >&2; return 1; }
+    adb_e shell "screencap -d $id -p /sdcard/e2e_cap.png"
+    adb_e pull /sdcard/e2e_cap.png "$out" >/dev/null
+    adb_e shell rm -f /sdcard/e2e_cap.png
+}
+
+assert_counts() { # LABEL HWC_INDEX CX CY - two captures 3s apart must differ
+    local label="$1" hwc="$2" cx="$3" cy="$4" a b png="$E2E_OUT/cnt-$RANDOM.png"
+    cap_display "$hwc" "$png"
+    a=$(digits_sig "$cx" "$cy" "$png")
+    sleep 3
+    cap_display "$hwc" "$png"
+    b=$(digits_sig "$cx" "$cy" "$png")
+    rm -f "$png"
+    [ -n "$a" ] && [ -n "$b" ] && [ "$a" != "$b" ] \
+        || { echo "scenario(fold): $label - not counting" >&2; exit 1; }
+    note "$label - counting"
+}
+
+assert_frozen() { # LABEL HWC_INDEX CX CY - two captures 2s apart must be identical
+    local label="$1" hwc="$2" cx="$3" cy="$4" a b png="$E2E_OUT/frz-$RANDOM.png"
+    cap_display "$hwc" "$png"
+    a=$(digits_sig "$cx" "$cy" "$png")
+    sleep 2
+    cap_display "$hwc" "$png"
+    b=$(digits_sig "$cx" "$cy" "$png")
+    rm -f "$png"
+    [ -n "$a" ] && [ "$a" = "$b" ] \
+        || { echo "scenario(fold): $label - still advancing after pause" >&2; exit 1; }
+    note "$label - frozen"
+}
+
+shot() { # HWC_DISPLAY_INDEX NAME
+    local hwc id out
+    hwc="$1"
+    id=$(adb_e shell dumpsys SurfaceFlinger --display-id 2>/dev/null | tr -d '\r' \
+        | grep "(HWC display $hwc)" | grep -oE 'Display [0-9]+' | head -1 | awk '{print $2}')
+    [ -n "$id" ] || { echo "scenario(fold): no display id for HWC display $hwc" >&2; return 1; }
+    out="$E2E_OUT/$2.png"
+    adb_e shell "screencap -d $id -p /sdcard/e2e_shot.png"
+    adb_e pull /sdcard/e2e_shot.png "$out" >/dev/null
+    adb_e shell rm -f /sdcard/e2e_shot.png
+    head -c 8 "$out" | od -An -tx1 | grep -q "89 50 4e 47" || note "WARN: $out is not a PNG"
+    note "screenshot: $out"
+}
+
+posture() { adb_e shell cmd device_state print-state 2>/dev/null | tr -d '\r' | tail -1 | sed 's/^/state: /' >&2; }
+
+DISPLAYS=$(adb_e shell dumpsys SurfaceFlinger --display-id 2>/dev/null | tr -d '\r')
+note "displays: $DISPLAYS"
+
+# ---------------------------------------------------- unfolded inner display
+posture
+go_ring
+shot 0 01-unfold-ring-fresh
+tap_ring 300 0                      # off-center, inside the ring
+e2e_wait_text "Pause" 10
+read -r UX UY <<< "$(ring_center)"
+assert_counts "unfold: ring-tap start" 0 "$UX" "$UY"
+shot 0 02-unfold-ring-running
+tap_ring 0 0                        # center tap
+e2e_wait_text "Resume" 10
+assert_frozen "unfold: ring-tap pause" 0 "$UX" "$UY"
+shot 0 03-unfold-ring-paused
+e2e_tap_text "Resume"               # FAB regression: starts again
+e2e_wait_text "Pause" 10
+sleep 1
+e2e_tap_text "Pause"
+e2e_wait_text "Resume" 10
+note "unfold: play/pause FAB still toggles"
+
+# ------------------------------------------------------ folded cover display
+adb_e emu fold
+sleep 4
+posture
+go_ring
+tap_ring 250 0
+e2e_wait_text "Pause" 10
+read -r FX FY <<< "$(ring_center)"
+assert_counts "fold: ring-tap start" 1 "$FX" "$FY"
+shot 1 04-fold-ring-running
+tap_ring 0 0
+e2e_wait_text "Resume" 10
+assert_frozen "fold: ring-tap pause" 1 "$FX" "$FY"
+shot 1 05-fold-ring-paused
+
+# ------------------------------------- fold/unfold cycle twice, final states
+adb_e emu unfold
+sleep 4
+posture
+go_ring
+e2e_wait_text "Resume" 10           # paused singleton survived the transitions
+shot 0 06-unfold-after-cycle
+adb_e emu fold
+sleep 4
+posture
+go_ring
+e2e_wait_text "Resume" 10
+shot 1 07-fold-after-cycle
+note "PASS"

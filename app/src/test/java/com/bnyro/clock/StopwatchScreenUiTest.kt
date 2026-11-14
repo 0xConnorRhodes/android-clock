@@ -1,17 +1,23 @@
 package com.bnyro.clock
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import com.bnyro.clock.domain.model.StopwatchEntity
 import com.bnyro.clock.domain.model.StopwatchStates
+import com.bnyro.clock.presentation.screens.stopwatch.StopwatchRingTapTag
 import com.bnyro.clock.presentation.screens.stopwatch.StopwatchScreenContent
 import com.bnyro.clock.presentation.screens.stopwatch.ringMode
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -45,14 +51,18 @@ class StopwatchScreenUiTest {
             updatedAt = 1
         )
 
-    private fun setContent(rows: List<StopwatchEntity>) {
+    private fun setContent(
+        rows: List<StopwatchEntity>,
+        onStartDefault: () -> Unit = {},
+        onPauseResumeDefault: () -> Unit = {}
+    ) {
         rule.setContent {
             StopwatchScreenContent(
                 rows = rows,
                 now = now,
                 onClickSettings = {},
-                onStartDefault = {},
-                onPauseResumeDefault = {},
+                onStartDefault = onStartDefault,
+                onPauseResumeDefault = onPauseResumeDefault,
                 onLapDefault = {},
                 onStopDefault = {},
                 onStartNamed = {},
@@ -65,6 +75,64 @@ class StopwatchScreenUiTest {
 
     private fun hasText(text: String) =
         rule.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun ringTapNearEdgeAlsoToggles() {
+        var started = false
+        rule.setContent {
+            StopwatchScreenContent(
+                rows = emptyList(),
+                now = now,
+                onClickSettings = {},
+                onStartDefault = { started = true },
+                onPauseResumeDefault = {},
+                onLapDefault = {},
+                onStopDefault = {},
+                onStartNamed = {},
+                onLap = {},
+                onPauseResume = {},
+                onStop = {}
+            )
+        }
+        // off-center, still well inside the ring's bounding square (the tap target)
+        rule.onNodeWithTag(StopwatchRingTapTag, useUnmergedTree = true).performTouchInput {
+            click(Offset(width * 0.85f, height / 2f))
+        }
+        rule.runOnIdle { assertTrue(started) }
+    }
+
+    @Test
+    fun ringTapPausesRunningStopwatch() {
+        var paused = false
+        setContent(
+            listOf(running(StopwatchEntity.ID, null, 5_000)),
+            onPauseResumeDefault = { paused = true }
+        )
+        rule.onNodeWithTag(StopwatchRingTapTag, useUnmergedTree = true)
+            .performTouchInput { click(center) }
+        rule.runOnIdle { assertTrue(paused) }
+    }
+
+    @Test
+    fun playPauseButtonStillTogglesWhileRunning() {
+        var toggles = 0
+        setContent(
+            listOf(running(StopwatchEntity.ID, null, 5_000)),
+            onPauseResumeDefault = { toggles++ }
+        )
+        rule.onAllNodesWithContentDescription("Pause", useUnmergedTree = true)
+            .onFirst().performClick()
+        rule.runOnIdle { assertEquals(1, toggles) }
+    }
+
+    @Test
+    fun ringTapStartsIdleStopwatch() {
+        var started = false
+        setContent(emptyList(), onStartDefault = { started = true })
+        rule.onNodeWithTag(StopwatchRingTapTag, useUnmergedTree = true)
+            .performTouchInput { click(center) }
+        rule.runOnIdle { assertTrue(started) }
+    }
 
     @Test
     fun twoNamedStopwatchesShowTogetherWithNames() {

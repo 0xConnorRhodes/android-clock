@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,6 +68,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -88,6 +91,9 @@ import com.bnyro.clock.util.extensions.KeepScreenOn
 import com.bnyro.clock.util.extensions.addZero
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+
+/** The progress ring of the ring-mode stopwatch; tapping anywhere on it toggles the watch. */
+const val StopwatchRingTapTag = "stopwatch_ring_tap"
 
 /**
  * Stopwatch screen. Hybrid layout: the classic big-ring UI (with laps) stays for the legacy
@@ -213,7 +219,10 @@ private fun RingStopwatchUi(
                     innerModifier = Modifier
                         .heightIn(0.dp, 320.dp)
                         .fillMaxWidth(),
-                    currentPosition = position
+                    currentPosition = position,
+                    onToggle = {
+                        if (state == WatchState.RUNNING) onPauseResume() else onStart()
+                    }
                 )
                 AnimatedVisibility(stamps.isNotEmpty()) {
                     LapTable(
@@ -751,7 +760,8 @@ private fun TimeDisplay(
     modifier: Modifier = Modifier,
     innerModifier: Modifier,
     currentPosition: Long,
-    showProgress: Boolean = true
+    showProgress: Boolean = true,
+    onToggle: (() -> Unit)? = null
 ) {
     Box(
         modifier = modifier,
@@ -797,11 +807,26 @@ private fun TimeDisplay(
             }
         }
         if (showProgress) {
+            // The whole circle (ring + interior) is an additional play/pause tap target,
+            // mirroring the big button below it. rememberUpdatedState keeps the Unit-keyed
+            // gesture detector calling the latest callback across per-frame recompositions.
+            val currentOnToggle by rememberUpdatedState(onToggle)
             CircularProgressIndicator(
                 progress = { (currentPosition % 60000) / 60000f },
                 modifier = Modifier
                     .heightIn(0.dp, 320.dp)
-                    .aspectRatio(1f, true),
+                    .aspectRatio(1f, true)
+                    .then(
+                        if (onToggle != null) {
+                            Modifier
+                                .testTag(StopwatchRingTapTag)
+                                .pointerInput(Unit) {
+                                    detectTapGestures { currentOnToggle?.invoke() }
+                                }
+                        } else {
+                            Modifier
+                        }
+                    ),
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 strokeWidth = 12.dp,
                 strokeCap = StrokeCap.Round
