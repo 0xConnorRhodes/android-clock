@@ -73,6 +73,20 @@ class RemoteCommandsTest {
     }
 
     @Test
+    fun `mutations restamp updatedAt so the write wins LWW`() = runBlocking {
+        // TimerRepository.saveLocal does not stamp; the executor must. A
+        // tombstone with the creation stamp would never beat the live row
+        // in TimerService's reconcile (row.updatedAt > obj.updatedAt).
+        exec("""{"action":"timer_create","seconds":60}""")
+        val created = container.timerRepository.getActive().single()
+        assertTrue("created stamp", created.updatedAt > 0)
+        exec("""{"action":"timer_cancel","id":"${created.uuid}"}""")
+        val cancelled = container.timerRepository.getAll().single()
+        assertTrue("cancel is newer than create", cancelled.updatedAt > created.updatedAt)
+        assertTrue(cancelled.deleted)
+    }
+
+    @Test
     fun `timer create accepts durationMs and start=false`() = runBlocking {
         exec("""{"action":"timer_create","durationMs":1500,"start":false}""")
         val timer = container.timerRepository.getActive().single()

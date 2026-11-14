@@ -9,6 +9,7 @@ import com.bnyro.clock.domain.model.StopwatchStates
 import com.bnyro.clock.domain.model.TimerEntity
 import com.bnyro.clock.domain.model.TimerStates
 import com.bnyro.clock.domain.usecase.CreateUpdateDeleteAlarmUseCase
+import com.bnyro.clock.sync.SyncClock
 import com.bnyro.clock.sync.SyncWorker
 import com.bnyro.clock.util.services.ServiceKicker
 import kotlinx.coroutines.Dispatchers
@@ -115,6 +116,7 @@ object RemoteCommands {
                 state = if (start) TimerStates.RUNNING else TimerStates.PAUSED,
                 endsAt = if (start) now + durationMs else null,
                 remainingMs = if (start) null else durationMs,
+                updatedAt = SyncClock.now(),
             ),
         )
         ServiceKicker.kickTimer(context)
@@ -177,7 +179,9 @@ object RemoteCommands {
         val timer = resolveTimer(container, cmd.requireId())
         val updated = op(timer)
         if (updated != timer) {
-            container.timerRepository.saveLocal(updated)
+            // saveLocal does not stamp: the fresh updatedAt IS the change,
+            // and TimerService reconciles only strictly-newer rows
+            container.timerRepository.saveLocal(updated.copy(updatedAt = SyncClock.now()))
             ServiceKicker.kickTimer(context)
         }
     }
@@ -253,7 +257,8 @@ object RemoteCommands {
             val existing = container.stopwatchRepository.findByUuid(StopwatchEntity.ID)
             when (existing?.state) {
                 StopwatchStates.RUNNING -> return
-                StopwatchStates.PAUSED -> existing.copy(state = StopwatchStates.RUNNING, startedAt = now)
+                StopwatchStates.PAUSED -> existing.copy(
+                    state = StopwatchStates.RUNNING, startedAt = now, updatedAt = SyncClock.now())
                 else -> newStopwatch(StopwatchEntity.ID, null, container, now)
             }
         } else {
@@ -277,6 +282,7 @@ object RemoteCommands {
         state = StopwatchStates.RUNNING,
         startedAt = now,
         sortOrder = container.stopwatchRepository.nextSortOrder(),
+        updatedAt = SyncClock.now(),
     )
 
     private suspend fun stopwatchAction(
@@ -333,7 +339,7 @@ object RemoteCommands {
             else -> throw RemoteCommandException("unknown stopwatch action: $action")
         }
         if (updated != base) {
-            container.stopwatchRepository.saveLocal(updated)
+            container.stopwatchRepository.saveLocal(updated.copy(updatedAt = SyncClock.now()))
             ServiceKicker.kickStopwatch(context)
         }
     }

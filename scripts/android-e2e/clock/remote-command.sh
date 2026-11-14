@@ -50,9 +50,15 @@ dismiss_pager() {
     e2e_wait_text "Alarm" 20
 }
 
+# The activity class lives under the manifest namespace (com.bnyro.clock),
+# NOT the runtime applicationId (debug builds carry the .debug suffix) -
+# an explicit component must pair the runtime package with the full class.
+# The JSON goes as ONE device-side command string with the payload in
+# single quotes: adb shell re-quotes arguments, and bare double quotes
+# would be stripped by the device shell (leaving unquoted, lossy "JSON").
 fire_cmd() { # cmd JSON -> fires exactly what the launcher fires
-    adb_e shell am start -n "$PKG/.remote.RemoteCommandActivity" \
-        -a "com.bnyro.clock.remote.COMMAND" --es cmd "$1" >/dev/null
+    adb_e shell "am start -n $PKG/com.bnyro.clock.remote.RemoteCommandActivity \
+        -a com.bnyro.clock.remote.COMMAND --es cmd '$1'" >/dev/null
     sleep 1
 }
 
@@ -68,7 +74,7 @@ e2e_wait_text "Stopwatch" 10
 # ---------------------------------------------------------------- timer_create
 fire_cmd '{"action":"timer_create","seconds":3600,"label":"e2e tea"}'
 i=0
-until adb_e shell dumpsys notification 2>/dev/null | grep -q "e2e tea"; do
+until adb_e shell "dumpsys notification --noredact" 2>/dev/null | grep -q "e2e tea"; do
     [ "$i" -lt 20 ] || { echo "scenario: running-timer notification never appeared" >&2; exit 1; }
     sleep 1; i=$((i + 1))
 done
@@ -98,10 +104,17 @@ sleep 1
 
 # ---------------------------------------------------------------- timer_cancel
 # the agent resolves the id from the server state; e2e reads Room directly.
+# Room runs WAL: pull db + wal + shm together or the pulled main file is empty.
 DB_DIR=/data/user_de/0/$PKG/databases
+pull_db() {
+    TMPDB=$(mktemp -d)
+    adb_e pull "$DB_DIR/com.bnyro.clock" "$TMPDB/com.bnyro.clock" >/dev/null
+    adb_e pull "$DB_DIR/com.bnyro.clock-wal" "$TMPDB/com.bnyro.clock-wal" >/dev/null 2>&1 || true
+    adb_e pull "$DB_DIR/com.bnyro.clock-shm" "$TMPDB/com.bnyro.clock-shm" >/dev/null 2>&1 || true
+}
 TMPDB=$(mktemp -d)
-adb_e pull "$DB_DIR/com.bnyro.clock" "$TMPDB/db" >/dev/null
-TID=$(python3 - "$TMPDB/db" <<'PY'
+pull_db
+TID=$(python3 - "$TMPDB/com.bnyro.clock" <<'PY'
 import sqlite3, sys
 con = sqlite3.connect(sys.argv[1])
 rows = con.execute("select uuid from timers where deleted = 0").fetchall()
@@ -112,7 +125,7 @@ PY
 rm -rf "$TMPDB"
 fire_cmd "{\"action\":\"timer_cancel\",\"id\":\"$TID\"}"
 i=0
-while adb_e shell dumpsys notification 2>/dev/null | grep -q "e2e tea"; do
+while adb_e shell "dumpsys notification --noredact" 2>/dev/null | grep -q "e2e tea"; do
     [ "$i" -lt 20 ] || { echo "scenario: timer notification stuck after cancel" >&2; exit 1; }
     sleep 1; i=$((i + 1))
 done
@@ -127,10 +140,9 @@ note "alarm_create -> one-shot 07:00 alarm in the list"
 e2e_screenshot 03-alarm-created
 
 # alarm ids resolve by unique prefix: disable it by the first chars of its uuid
-DB_DIR=/data/user_de/0/$PKG/databases
 TMPDB=$(mktemp -d)
-adb_e pull "$DB_DIR/com.bnyro.clock" "$TMPDB/db" >/dev/null
-AID=$(python3 - "$TMPDB/db" <<'PY'
+pull_db
+AID=$(python3 - "$TMPDB/com.bnyro.clock" <<'PY'
 import sqlite3, sys
 con = sqlite3.connect(sys.argv[1])
 rows = con.execute("select uuid from alarms where deleted = 0").fetchall()
@@ -140,11 +152,6 @@ PY
 )
 rm -rf "$TMPDB"
 fire_cmd "{\"action\":\"alarm_disable\",\"id\":\"${AID:0:8}\"}"
-sleep 1
-python3 - "$DB_DIR/com.bnyro.clock" <<'PY' 2>/dev/null || true
-PY
-adb_e pull "$DB_DIR/com.bnyro.clock" "$TMPDB/db" >/dev/null 2>&1 || true
-rm -rf "$TMPDB"
 note "alarm_disable by unique prefix accepted"
 
 # ---------------------------------------------------------------- stopwatch
