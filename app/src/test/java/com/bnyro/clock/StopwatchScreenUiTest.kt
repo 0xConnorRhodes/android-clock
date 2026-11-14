@@ -1,19 +1,28 @@
 package com.bnyro.clock
 
+import android.content.Context
+import android.provider.Settings
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import com.bnyro.clock.domain.model.StopwatchEntity
 import com.bnyro.clock.domain.model.StopwatchStates
+import com.bnyro.clock.presentation.screens.stopwatch.StopwatchRingGlowTag
 import com.bnyro.clock.presentation.screens.stopwatch.StopwatchRingTapTag
 import com.bnyro.clock.presentation.screens.stopwatch.StopwatchScreenContent
 import com.bnyro.clock.presentation.screens.stopwatch.ringMode
@@ -22,6 +31,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import androidx.test.core.app.ApplicationProvider
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -132,6 +142,111 @@ class StopwatchScreenUiTest {
         rule.onNodeWithTag(StopwatchRingTapTag, useUnmergedTree = true)
             .performTouchInput { click(center) }
         rule.runOnIdle { assertTrue(started) }
+    }
+
+    @Test
+    fun ringGlowLayerAbsentInListMode() {
+        setContent(listOf(running("uuid-1", "walk", 90_000)))
+        assertTrue(
+            rule.onAllNodesWithTag(StopwatchRingGlowTag, useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        )
+    }
+
+    @Test
+    fun ringGlowLayerPresentInRingMode() {
+        setContent(listOf(running(StopwatchEntity.ID, null, 5_000)))
+        // mounted from the start, alpha 0 until a circle tap
+        assertTrue(
+            rule.onAllNodesWithTag(StopwatchRingGlowTag, useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        )
+    }
+
+    @Test
+    fun rapidDoubleRingTapTogglesTwiceCleanly() {
+        var toggles = 0
+        setContent(
+            listOf(running(StopwatchEntity.ID, null, 5_000)),
+            onPauseResumeDefault = { toggles++ }
+        )
+        val ring = rule.onNodeWithTag(StopwatchRingTapTag, useUnmergedTree = true)
+        ring.performTouchInput { click(center) } // starts the glow mid-animation
+        ring.performTouchInput { click(center) } // second tap mid-glow: restart, no stacking
+        rule.runOnIdle { assertEquals(2, toggles) }
+    }
+
+    @Test
+    fun ringTapLightsInteriorGlow() {
+        // Dark scheme so the white glow shifts pixels measurably. Pause the
+        // frame clock to sample mid-fade deterministically. Robolectric starts
+        // with the animator duration scale at 0 - set it to 1 or the glow's
+        // tween (correctly, per platform behavior) finishes instantly.
+        Settings.Global.putFloat(
+            ApplicationProvider.getApplicationContext<Context>().contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        )
+        rule.mainClock.autoAdvance = false
+        var toggles = 0
+        rule.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                StopwatchScreenContent(
+                    rows = listOf(running(StopwatchEntity.ID, null, 5_000)),
+                    now = now,
+                    onClickSettings = {},
+                    onStartDefault = {},
+                    onPauseResumeDefault = { toggles++ },
+                    onLapDefault = {},
+                    onStopDefault = {},
+                    onStartNamed = {},
+                    onLap = {},
+                    onPauseResume = {},
+                    onStop = {}
+                )
+            }
+        }
+        rule.waitForIdle()
+        val node = rule.onNodeWithTag(StopwatchRingTapTag, useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val ringCenter = node.boundsInRoot.center
+        // sample point inside the circle, off the digits: a quarter-radius step
+        // on the diagonal lands at ~35% radius - glow visible, digits untouched
+        val radius = node.size.width / 2f
+        val sample = Offset(
+            ringCenter.x + radius * 0.25f,
+            ringCenter.y + radius * 0.25f
+        )
+
+        fun luma(): Int {
+            val c = rule.onRoot().captureToImage().asAndroidBitmap()
+                .getPixel(sample.x.toInt(), sample.y.toInt())
+            return (((c shr 16) and 0xff) + ((c shr 8) and 0xff) + (c and 0xff)) / 3
+        }
+
+        val before = luma()
+        rule.onNodeWithTag(StopwatchRingTapTag, useUnmergedTree = true)
+            .performTouchInput { click(center) }
+        assertEquals("tap must fire under the paused clock", 1, toggles)
+        // pump the main dispatcher so the LaunchedEffect launches and the
+        // Animatable registers its first frame, then advance to near-peak
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(150L) // past the fade-in peak
+        rule.waitForIdle()
+        val during = luma()
+        rule.mainClock.advanceTimeBy(600L) // glow fully faded out
+        rule.waitForIdle()
+        val settled = luma()
+
+        assertTrue(
+            "glow must brighten the interior (before=$before during=$during)",
+            during > before + 4
+        )
+        assertTrue(
+            "glow must fade back out (during=$during settled=$settled)",
+            settled < during
+        )
+        rule.mainClock.autoAdvance = true
     }
 
     @Test

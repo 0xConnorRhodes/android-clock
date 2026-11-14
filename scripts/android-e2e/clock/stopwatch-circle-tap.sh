@@ -26,6 +26,7 @@ sleep 2
 adb_e wait-for-device
 adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 adb_e shell appops set "$PKG" SCHEDULE_EXACT_ALARM allow
+adb_e shell cmd uimode night yes   # Connor's phone is dark; the white glow needs a dark surface
 adb_e shell settings put system screen_off_timeout 6000000
 adb_e shell svc power stayon true
 adb_e shell input keyevent KEYCODE_WAKEUP
@@ -47,9 +48,9 @@ dismiss_pager() {
     e2e_wait_text "Alarm" 20
 }
 
-# Center of the big ring: the largest android.widget.ProgressBar node in the
-# dump (the stopwatch's CircularProgressIndicator). Prints "x y".
-ring_center() {
+# Ring node: the largest android.widget.ProgressBar in the dump (the
+# stopwatch's CircularProgressIndicator). Prints "cx cy w h".
+ring_geom() {
     e2e_dump | python3 -c '
 import re, sys
 xml = sys.stdin.read()
@@ -63,27 +64,82 @@ for node in re.finditer(r"<node [^>]*>", xml):
     if not bm:
         continue
     x1, y1, x2, y2 = map(int, bm.groups())
-    cands.append(((x2 - x1) * (y2 - y1), (x1 + x2) // 2, (y1 + y2) // 2))
+    cands.append(((x2 - x1) * (y2 - y1), (x1 + x2) // 2, (y1 + y2) // 2, x2 - x1, y2 - y1))
 if not cands:
-    sys.exit("ring_center: no ProgressBar (ring) node in dump")
-print(max(cands)[1], max(cands)[2])
+    sys.exit("ring_geom: no ProgressBar (ring) node in dump")
+_, cx, cy, w, h = max(cands)
+print(cx, cy, w, h)
 '
 }
 
 tap_ring() { # DX DY - tap inside the ring, offset from its center
-    local center dx dy
+    local geom dx dy cx cy
     read -r dx dy <<EOF
 $1 $2
 EOF
-    center=$(ring_center)
-    adb_e shell input tap $(( ${center% *} + dx )) $(( ${center#* } + dy ))
+    read -r cx cy _ _ <<< "$(ring_geom)"
+    adb_e shell input tap $(( cx + dx )) $(( cy + dy ))
 }
 
 # sha256 of the 340x180 px region centered on the ring's digits: differs while
 # the time counts, identical while paused. CX CY PNG args.
 digits_sig() {
-    ffmpeg -v error -i "$3" -vf "crop=340:180:$(( $1 - 170 )):$(( $2 - 90 ))" \
-        -f rawvideo -pix_fmt rgb24 - 2>/dev/null | sha256sum | cut -d' ' -f1
+    (ffmpeg -v error -i "$3" -vf "crop=340:180:$(( $1 - 170 )):$(( $2 - 90 ))" \
+        -f rawvideo -pix_fmt rgb24 - 2>/dev/null | sha256sum | cut -d' ' -f1) || true
+}
+
+# sha256 of an off-text interior band (between the digits and the ring):
+# nothing but the tap glow ever animates there. PNG CX CY W H.
+glow_sig() {
+    local cw=$(( $4 * 24 / 100 )) ch=$(( $5 * 10 / 100 ))
+    local x0=$(( $2 - cw / 2 )) y0=$(( $3 - ch / 2 ))
+    (ffmpeg -v error -i "$1" -vf "crop=$cw:$ch:$x0:$y0" \
+        -f rawvideo -pix_fmt rgb24 - 2>/dev/null | sha256sum | cut -d' ' -f1) || true
+}
+
+# Tap inside the ring, then take three caps immediately after touch-up (the
+# input CLI completes only after injection, so these land inside the ~450ms
+# glow window). The off-text interior band of at least one cap must differ
+# from a settled cap taken 0.8s later (digits never reach that band, so the
+# glow is the only transient there). Retries 3x, restoring the toggle state
+# after each miss. Args: DX DY PREFIX DISPLAY_ID (empty = plain screencap).
+glow_probe() {
+    local dx="$1" dy="$2" prefix="$3" disp="$4"
+    local attempt a b cap settled cx cy w h cw ch midy x0 y0 f
+    local capcmd="screencap -p /sdcard/e2e_glow.png"
+    [ -n "$disp" ] && capcmd="screencap -d $disp -p /sdcard/e2e_glow.png"
+    read -r cx cy w h <<< "$(ring_geom)"
+    cw=$((w * 24 / 100)); ch=$((h * 10 / 100))
+    midy=$((cy - h * 28 / 100)); x0=$((cx - cw / 2)); y0=$((midy - ch / 2))
+    for attempt in 1 2 3; do
+        timeout 20 adb -s "$ANDROID_SERIAL" shell input tap $(( cx + dx )) $(( cy + dy )) || true  # up starts the glow
+        for f in 0 1 2 3; do
+            timeout 20 adb -s "$ANDROID_SERIAL" shell "$capcmd" >/dev/null 2>&1 || true
+            timeout 20 adb -s "$ANDROID_SERIAL" pull /sdcard/e2e_glow.png "$E2E_OUT/$prefix-mid-$attempt-$f.png" >/dev/null 2>&1 || true
+            timeout 10 adb -s "$ANDROID_SERIAL" shell rm -f /sdcard/e2e_glow.png >/dev/null 2>&1 || true
+            sleep 0.25
+        done
+        sleep 0.8
+        timeout 20 adb -s "$ANDROID_SERIAL" shell "$capcmd" >/dev/null 2>&1 || true
+        settled="$E2E_OUT/$prefix-settled-$attempt.png"
+        timeout 20 adb -s "$ANDROID_SERIAL" pull /sdcard/e2e_glow.png "$settled" >/dev/null 2>&1 || true
+        timeout 10 adb -s "$ANDROID_SERIAL" shell rm -f /sdcard/e2e_glow.png >/dev/null 2>&1 || true
+        b=$(glow_sig "$settled" "$cx" "$midy" "$w" "$h" 2>/dev/null)
+        for f in 0 1 2 3; do
+            cap="$E2E_OUT/$prefix-mid-$attempt-$f.png"
+            [ -s "$cap" ] || continue
+            a=$(glow_sig "$cap" "$cx" "$midy" "$w" "$h" 2>/dev/null)
+            if [ -n "$a" ] && [ -n "$b" ] && [ "$a" != "$b" ]; then
+                note "glow visible mid-animation ($prefix: attempt $attempt cap $f)"
+                return 0
+            fi
+        done
+        note "glow attempt $attempt missed the window; restoring state, retrying"
+        timeout 20 adb -s "$ANDROID_SERIAL" shell input tap $(( cx + dx )) $(( cy + dy )) || true  # undo the toggle
+        sleep 0.6
+    done
+    echo "scenario: interior glow never caught in the mid-animation band" >&2
+    exit 1
 }
 
 # ---------------------------------------------------------------- fresh ring
@@ -96,10 +152,10 @@ e2e_wait_text "Resume" 10
 e2e_screenshot 01-ring-fresh
 
 # ------------------------------------------------- off-center ring tap starts
-tap_ring 250 0
+glow_probe 250 0 02-start ""       # starts the watch; catches the mid-glow
 e2e_wait_text "Pause" 10
 note "started via off-center ring tap (250px right of center)"
-read -r CX CY <<< "$(ring_center)"
+read -r CX CY _ _ <<< "$(ring_geom)"
 adb_e exec-out screencap -p > "$E2E_OUT/run-a.png" 2>/dev/null
 sleep 3
 adb_e exec-out screencap -p > "$E2E_OUT/run-b.png" 2>/dev/null
@@ -111,7 +167,7 @@ note "counting up after ring tap ($s1 -> $s2)"
 e2e_screenshot 02-ring-tapped-running
 
 # ------------------------------------------------------ center ring tap pauses
-tap_ring 0 0
+glow_probe 0 0 03-pause ""         # pauses the watch; catches the mid-glow again
 e2e_wait_text "Resume" 10
 note "paused via center ring tap"
 adb_e exec-out screencap -p > "$E2E_OUT/pause-a.png" 2>/dev/null
