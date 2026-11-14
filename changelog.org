@@ -1,5 +1,18 @@
 #+title: clock changelog
 
+* clock: stopwatch ring tap glow (option D interior glow); v28
+<2026-11-14 Sat>
+
+The v27 circle tap now lights the circle: a translucent white radial fill
+inside the ring (≈28% peak alpha at the center, feathered out before the ring
+band), fading in over 130ms and out over 320ms (~450ms total). Drawn behind
+the digits, clipped to the circle, no layout change; fires only on circle-tap
+toggles, restarts cleanly if retapped mid-glow, and the tween rides Compose's
+MotionDurationScale so animations-off renders it instantly. Play/pause FAB,
+Lap and Stop keep their v27 behavior. E2E caught the glow mid-animation on
+the phone AVD (both tap directions) and on the fold AVD's inner display;
+verified frozen/counting and FAB/lap/stop unchanged.
+
 * clock: stopwatch ring tap-to-toggle; v27
 <2026-11-13 Fri>
 
