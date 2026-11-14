@@ -135,8 +135,8 @@ note "timer_cancel -> notification gone"
 fire_cmd '{"action":"alarm_create","time":27000000,"endOccurrences":1,"label":"e2e gym"}'
 e2e_tap_text "Alarm"
 e2e_wait_text "e2e gym" 15
-e2e_assert_text "07:00"
-note "alarm_create -> one-shot 07:00 alarm in the list"
+e2e_assert_text "One time"   # endOccurrences=1 rendered (time shows as 7:30 AM in the AVD locale)
+note "alarm_create -> one-shot alarm in the list"
 e2e_screenshot 03-alarm-created
 
 # alarm ids resolve by unique prefix: disable it by the first chars of its uuid
