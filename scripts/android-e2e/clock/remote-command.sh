@@ -110,6 +110,9 @@ note "8s timer rang locally (state=ringing) - countdown ran"
 adb_e shell input keyevent KEYCODE_VOLUME_DOWN >/dev/null 2>&1 || true  # hush the ring
 stop_timer_service() { adb_e shell am force-stop "$PKG" >/dev/null; }
 stop_timer_service; sleep 1
+# cancel the ringing timer by label (also proves timer_cancel on ringing)
+fire_cmd '{"action":"timer_cancel","id":"e2e chime"}'
+sleep 2
 # the timer screen shows the countdown card (screenshot: the ticking
 # chronometer keeps uiautomator from idling - dumps are unreliable here)
 e2e_launch "$PKG"   # bring the app forward over the trampoline
