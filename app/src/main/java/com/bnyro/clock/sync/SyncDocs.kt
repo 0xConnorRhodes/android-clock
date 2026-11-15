@@ -7,25 +7,27 @@ import com.bnyro.clock.domain.model.RepeatAnchor
 import com.bnyro.clock.domain.model.RepeatUnit
 import com.bnyro.clock.domain.model.StopwatchEntity
 import com.bnyro.clock.domain.model.TimeZone
-import com.bnyro.clock.domain.model.TimerEntity
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * Room rows <-> wire docs (apps/api-example-com/docs/clock-sync-protocol.md).
- * Measured instants (timer `endsAt`, stopwatch `startedAt`) are converted between local and
+ * Measured instants (stopwatch `startedAt`) are converted between local and
  * server time here; see [SyncClock] for why nominal instants are not.
  */
 object SyncDocs {
     const val ALARM = "alarm"
-    const val TIMER = "timer"
     const val STOPWATCH = "stopwatch"
     const val PRESET = "preset"
     const val WORLDCLOCK = "worldclock"
     const val OCCURRENCE = "occurrence"
+    // "timer" left the wire contract in v30 (2026-11-15): timers are
+    // app-local (creation, state, countdown and ring all live in the app;
+    // the server no longer tracks them). The timers TABLE stays - it is the
+    // local store - but no timer row ever crosses the sync plane again.
 
     /** Apply order: occurrences need their alarm. */
-    val TYPE_ORDER = listOf(ALARM, WORLDCLOCK, PRESET, TIMER, STOPWATCH, OCCURRENCE)
+    val TYPE_ORDER = listOf(ALARM, WORLDCLOCK, PRESET, STOPWATCH, OCCURRENCE)
 
     data class Meta(val type: String, val id: String, val updatedAt: Long, val deleted: Boolean, val origin: String)
 
@@ -133,37 +135,10 @@ object SyncDocs {
         )
     }
 
-    /* ---------------- timer ---------------- */
-
-    fun timerToDoc(timer: TimerEntity, deviceId: String): JSONObject =
-        base(TIMER, timer.uuid, timer.updatedAt, timer.deleted, timer.originDevice, deviceId)
-            .putNullable("label", timer.label)
-            .put("durationMs", timer.durationMs)
-            .put("state", timer.state)
-            .putNullable("endsAt", timer.endsAt?.let { SyncClock.toServer(it) })
-            .putNullable("remainingMs", timer.remainingMs)
-
-    fun timerFromDoc(doc: JSONObject, existing: TimerEntity?): TimerEntity {
-        val m = meta(doc)
-        return TimerEntity(
-            uuid = m.id,
-            localId = existing?.localId ?: localIdFor(m.id),
-            label = if (doc.has("label")) doc.stringOrNull("label") else existing?.label,
-            durationMs = doc.longOrNull("durationMs") ?: existing?.durationMs ?: 0L,
-            state = doc.stringOrNull("state") ?: existing?.state ?: "running",
-            endsAt = doc.longOrNull("endsAt")?.let { SyncClock.toLocal(it) },
-            remainingMs = doc.longOrNull("remainingMs"),
-            ringtone = existing?.ringtone,
-            vibrate = existing?.vibrate ?: false,
-            updatedAt = m.updatedAt,
-            deleted = m.deleted,
-            dirty = false,
-            originDevice = m.origin
-        )
-    }
-
-    /** Notification / PendingIntent id for a timer created elsewhere. */
-    fun localIdFor(uuid: String): Int = (uuid.hashCode() and 0x0fffffff) or 0x01000000
+    /* ---------------- timer ----------------
+     * Removed with the v30 local-timers change: the phone's timers are no
+     * longer synced or tracked server-side. The Room table and the local
+     * projection (TimerService, local ring at expiry) are unchanged. */
 
     /* ---------------- stopwatch ---------------- */
 

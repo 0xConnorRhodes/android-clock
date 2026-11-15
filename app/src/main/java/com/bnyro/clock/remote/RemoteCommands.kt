@@ -1,6 +1,7 @@
 package com.bnyro.clock.remote
 
 import android.content.Context
+import android.util.Log
 import com.bnyro.clock.App
 import com.bnyro.clock.AppContainer
 import com.bnyro.clock.domain.model.Alarm
@@ -11,6 +12,7 @@ import com.bnyro.clock.domain.model.TimerStates
 import com.bnyro.clock.domain.usecase.CreateUpdateDeleteAlarmUseCase
 import com.bnyro.clock.sync.SyncClock
 import com.bnyro.clock.sync.SyncWorker
+import com.bnyro.clock.telemetry.Telemetry
 import com.bnyro.clock.util.services.ServiceKicker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -38,14 +40,26 @@ class RemoteCommandException(message: String) : Exception(message)
 object RemoteCommands {
 
     private const val DEFAULT_TIMER_ADD_MS = 60_000L
+    private const val TAG = "RemoteCommands"
 
-    /** The activity entry: parse, apply, then push the change to the
-     *  server immediately (skipping the repositories' 1 s debounce).
-     *  E2E builds never sync - request() no-ops there. */
+    /** The activity entry: parse, apply, then poke an expedited sync (the
+     *  change is already applied - a broken sync enqueue must never crash
+     *  the trampoline or lose the command; WorkManager is uninitialized in
+     *  some phone processes (app_init_fail telemetry since 2026-11-08), and
+     *  the IllegalStateException from getInstance() used to kill the
+     *  activity after the timer was already stored). E2E builds never sync -
+     *  request() no-ops there. */
     suspend fun execute(context: Context, cmdJson: String) = withContext(Dispatchers.IO) {
         val app = context.applicationContext as App
         apply(context, app.container, cmdJson)
-        SyncWorker.request(context, expedited = true)
+        try {
+            SyncWorker.request(context, expedited = true)
+        } catch (e: Exception) {
+            // The next periodic sync (armed by a healthy process) still pushes
+            // the change; log + telemetry, never crash the caller.
+            Telemetry.event("remote_sync_poke_fail", mapOf("error" to (e.message ?: e.javaClass.simpleName)))
+            Log.w(TAG, "post-command sync request failed: ${e.message}")
+        }
     }
 
     /** Parse and run one command against [container]. Throws
@@ -186,10 +200,20 @@ object RemoteCommands {
         }
     }
 
+    /** Resolve a timer ref: exact uuid or unique case-insensitive prefix of
+     *  the uuid OR the label - since 2026-11-15 timers are app-local (the
+     *  server no longer tracks them), so the caller (the agent) can no longer
+     *  resolve ids against a server read and must be able to say "pause
+     *  pasta". Label prefixes run case-insensitively; ambiguity still
+     *  refuses with the match count. */
     private suspend fun resolveTimer(container: AppContainer, id: String): TimerEntity {
         val ref = id.lowercase()
         val hits = container.timerRepository.getAll()
-            .filter { !it.deleted && it.uuid.lowercase().startsWith(ref) }
+            .filter { !it.deleted }
+            .filter {
+                it.uuid.lowercase().startsWith(ref) ||
+                    it.label?.lowercase()?.startsWith(ref) == true
+            }
         return resolveHits("timer", id, hits) { it.uuid }
     }
 

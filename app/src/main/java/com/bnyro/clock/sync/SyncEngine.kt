@@ -26,7 +26,6 @@ object SyncEngine {
     private const val MISSED_GRACE_MS = 5 * 60_000L
 
     private class Applied {
-        var timers = false
         var stopwatches = false
     }
 
@@ -49,15 +48,10 @@ object SyncEngine {
             runCatching {
                 when (m.type) {
                     SyncDocs.ALARM -> applyAlarm(context, container, m, doc, acks)
-                    SyncDocs.TIMER -> {
-                        val repo = container.timerRepository
-                        val local = repo.findByUuid(m.id)
-                        if (wins(m, local?.updatedAt, local?.originDevice)) {
-                            repo.saveRemote(SyncDocs.timerFromDoc(doc, local))
-                            applied.timers = true
-                            acks.add(SyncAck(m.type, m.id, m.updatedAt))
-                        }
-                    }
+                    // "timer" docs are no longer part of the sync plane (v30
+                    // local timers): the server acks-and-drops them, so they
+                    // never reach apply. An old APK's timer push is dropped
+                    // server-side too.
                     SyncDocs.STOPWATCH -> {
                         val repo = container.stopwatchRepository
                         val local = repo.findByUuid(m.id)
@@ -98,7 +92,6 @@ object SyncEngine {
             }
         }
 
-        if (applied.timers) ensureTimerService(context)
         if (applied.stopwatches) ensureStopwatchService(context)
         Telemetry.event("apply", mapOf("docs" to docs.size, "applied" to acks.size, "failed" to failed))
         return ApplyOutcome(acks, failed)
@@ -157,13 +150,6 @@ object SyncEngine {
 
         repo.saveRemote(occurrence)
         acks.add(SyncAck(m.type, m.id, m.updatedAt))
-    }
-
-    /** Timers live in TimerService; make sure it exists to project the change.
-     * [ServiceKicker.kickTimer] tries a direct start and falls back to an exact-alarm hop
-     * when a background start is refused. */
-    private fun ensureTimerService(context: Context) {
-        if (!TimerService.isAlive) ServiceKicker.kickTimer(context)
     }
 
     /** Same for stopwatches (StopwatchService projects the whole table). */

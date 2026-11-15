@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TimersDao {
-    /** All rows including tombstones: [TimerService] needs tombstones to learn about remote stops. */
+    /** All rows including tombstones: [TimerService] needs tombstones to learn about stopped timers. */
     @Query("SELECT * FROM timers")
     fun getAllStream(): Flow<List<TimerEntity>>
 
@@ -34,13 +34,12 @@ interface TimersDao {
     @Upsert
     suspend fun upsert(timer: TimerEntity)
 
-    @Query("SELECT * FROM timers WHERE dirty = 1")
-    suspend fun getDirty(): List<TimerEntity>
+    // dirty/markClean went with the v30 local-timers change: timer rows never
+    // enter the sync plane anymore, so there is no outbox to track.
 
-    @Query("UPDATE timers SET dirty = 0 WHERE uuid = :uuid AND updatedAt = :updatedAt")
-    suspend fun markClean(uuid: String, updatedAt: Long)
-
-    @Query("DELETE FROM timers WHERE deleted = 1 AND dirty = 0 AND updatedAt < :before")
+    // The dirty=0 condition is gone so tombstones left dirty by v29 and
+    // earlier still age out.
+    @Query("DELETE FROM timers WHERE deleted = 1 AND updatedAt < :before")
     suspend fun purgeTombstones(before: Long)
 }
 

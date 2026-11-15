@@ -108,16 +108,14 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             val state = syncDao.getState() ?: SyncState()
             val sentAt = System.currentTimeMillis()
 
-            // 1. dirty rows -> docs, remembering their stamps so unchanged rows go clean
+            // 1. dirty rows -> docs, remembering their stamps so unchanged rows go clean.
+            // Timers never appear here anymore (v30 local timers): their Room
+            // rows are app-local state and the server dropped the type.
             val pushed = mutableListOf<Triple<String, String, Long>>() // type, id, updatedAt
             val docs = JSONArray()
             for (alarm in container.alarmRepository.getDirty()) {
                 docs.put(SyncDocs.alarmToDoc(alarm, deviceId))
                 pushed.add(Triple(SyncDocs.ALARM, alarm.uuid, alarm.updatedAt))
-            }
-            for (timer in container.timerRepository.getDirty()) {
-                docs.put(SyncDocs.timerToDoc(timer, deviceId))
-                pushed.add(Triple(SyncDocs.TIMER, timer.uuid, timer.updatedAt))
             }
             for (sw in container.stopwatchRepository.getDirty()) {
                 docs.put(SyncDocs.stopwatchToDoc(sw, deviceId))
@@ -172,7 +170,6 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             for ((type, id, stamp) in pushed) {
                 when (type) {
                     SyncDocs.ALARM -> container.alarmRepository.markClean(id, stamp)
-                    SyncDocs.TIMER -> container.timerRepository.markClean(id, stamp)
                     SyncDocs.STOPWATCH -> container.stopwatchRepository.markClean(id, stamp)
                     SyncDocs.PRESET -> container.presetRepository.markClean(id, stamp)
                     SyncDocs.WORLDCLOCK -> container.timezoneRepository.markClean(id, stamp)
@@ -245,6 +242,9 @@ class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorke
             val container = (context.applicationContext as App).container
             val before = SyncClock.now() - SyncConfig.RETENTION_MS
             container.alarmRepository.purgeTombstones(before)
+            // Timer tombstones purge locally only: timers are app-local since
+            // v30, so their rows never cross the sync plane, but deleted rows
+            // still need to age out of Room.
             container.timerRepository.purgeTombstones(before)
             container.presetRepository.purgeTombstones(before)
             container.timezoneRepository.purgeTombstones(before)

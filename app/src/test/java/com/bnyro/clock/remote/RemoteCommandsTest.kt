@@ -62,14 +62,35 @@ class RemoteCommandsTest {
     // -- timers ---------------------------------------------------------
 
     @Test
-    fun `timer create runs and lands dirty`() = runBlocking {
+    fun `timer create runs and stays app-local`() = runBlocking {
         exec("""{"action":"timer_create","seconds":90,"label":"tea"}""")
         val timer = container.timerRepository.getActive().single()
         assertEquals("tea", timer.label)
         assertEquals(TimerStates.RUNNING, timer.state)
         assertEquals(90_000L, timer.durationMs)
         assertTrue(timer.endsAt!! > System.currentTimeMillis())
-        assertTrue(timer.dirty)
+        // Timers are app-local since v30: no dirty flag, no sync plane.
+        assertFalse(timer.dirty)
+    }
+
+    @Test
+    fun `timer mutations resolve by label prefix`() = runBlocking {
+        exec("""{"action":"timer_create","seconds":300,"label":"pasta water"}""")
+        exec("""{"action":"timer_create","seconds":600,"label":"tea"}""")
+        // unique label prefix resolves; uuid prefixes still work
+        exec("""{"action":"timer_pause","id":"pasta"}""")
+        assertEquals(TimerStates.PAUSED, container.timerRepository.getActive()
+            .single { it.label == "pasta water" }.state)
+        exec("""{"action":"timer_resume","id":"pas"}""")
+        assertEquals(TimerStates.RUNNING, container.timerRepository.getActive()
+            .single { it.label == "pasta water" }.state)
+        // ambiguous prefix refuses with the match count
+        exec("""{"action":"timer_create","seconds":90,"label":"pasta sauce"}""")
+        assertTrue(fail("""{"action":"timer_pause","id":"pasta"}""")
+            .startsWith("ambiguous timer id pasta: 2 matches"))
+        exec("""{"action":"timer_cancel","id":"pasta water"}""")
+        assertTrue(container.timerRepository.getAll()
+            .single { it.label == "pasta water" }.deleted)
     }
 
     @Test

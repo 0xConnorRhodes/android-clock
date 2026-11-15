@@ -14,9 +14,11 @@ class CreateUpdateDeleteAlarmUseCase(
 ) {
     @RequiresApi(Build.VERSION_CODES.M)
     suspend fun createAlarm(alarm: Alarm) {
-        // fixx maybe baby D:
         alarm.dismissedAt = null
-        alarm.startDate = AlarmHelper.getNextRepetitionStart(alarm)?.toEpochDay() ?: alarm.startDate
+        // getLiveRepetitionStart: a one-shot created after the ring time had
+        // already passed today armed on the spent run and self-disabled
+        // before its first ring (see AlarmHelper.getLiveRepetitionStart).
+        alarm.startDate = AlarmHelper.getLiveRepetitionStart(alarm)?.toEpochDay() ?: alarm.startDate
         if (AlarmHelper.hasRecurrenceEnded(alarm)) alarm.enabled = false
         val newId = alarmRepository.addAlarm(alarm)
         val alarmWithId = alarm.copy(id = newId)
@@ -26,7 +28,9 @@ class CreateUpdateDeleteAlarmUseCase(
     @RequiresApi(Build.VERSION_CODES.M)
     suspend fun updateAlarm(alarm: Alarm) {
         alarm.dismissedAt = null
-        alarm.startDate = AlarmHelper.getNextRepetitionStart(alarm)?.toEpochDay() ?: alarm.startDate
+        // Re-enabling a spent-run alarm (a one-shot created late) must
+        // re-anchor on the pending occurrence, same as createAlarm.
+        alarm.startDate = AlarmHelper.getLiveRepetitionStart(alarm)?.toEpochDay() ?: alarm.startDate
         if (AlarmHelper.hasRecurrenceEnded(alarm)) alarm.enabled = false
         alarmRepository.updateAlarm(alarm)
         AlarmHelper.enqueue(context, alarm)

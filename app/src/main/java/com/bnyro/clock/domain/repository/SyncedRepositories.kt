@@ -16,15 +16,16 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /*
- * Repositories for the state the fork persists for sync. Same contract as [AlarmRepository]:
- * `save*` methods are local writes (stamped + dirty + sync requested), `saveRemote` stores a doc
- * that won last-writer-wins as is.
+ * Repositories for the state the fork persists. Same contract as [AlarmRepository]
+ * for the synced types: `save*` methods are local writes (stamped + dirty + sync
+ * requested), `saveRemote` stores a doc that won last-writer-wins as is.
+ * Timers are app-local since v30 (2026-11-15): TimerRepository does no sync
+ * bookkeeping at all - no dirty flag, no sync poke, no remote save - while the
+ * Room table and the TimerService projection stay exactly as they were.
  */
 
 class TimerRepository(
     private val dao: TimersDao,
-    private val syncDao: SyncDao,
-    private val onLocalChange: () -> Unit
 ) {
     /** All rows including tombstones. */
     fun getAllStream(): Flow<List<TimerEntity>> = dao.getAllStream()
@@ -37,28 +38,11 @@ class TimerRepository(
     /**
      * Local write. [TimerEntity.updatedAt] must already be set by the caller (the service stamps
      * its in-memory object with the same value to recognise the echo from the DB stream).
+     * App-local since v30: no dirty flag, no origin stamp, no sync poke.
      */
     suspend fun saveLocal(timer: TimerEntity) = withContext(Dispatchers.IO) {
-        dao.upsert(timer.copy(dirty = true, originDevice = SyncClock.load(syncDao)))
-        onLocalChange()
+        dao.upsert(timer)
     }
-
-    suspend fun saveRemote(timer: TimerEntity) = withContext(Dispatchers.IO) {
-        // ringtone + vibrate are local-only: keep them across remote updates
-        val existing = dao.findByUuid(timer.uuid)
-        dao.upsert(
-            timer.copy(
-                localId = existing?.localId ?: timer.localId,
-                ringtone = existing?.ringtone ?: timer.ringtone,
-                vibrate = existing?.vibrate ?: timer.vibrate,
-                dirty = false
-            )
-        )
-    }
-
-    suspend fun getDirty() = withContext(Dispatchers.IO) { dao.getDirty() }
-    suspend fun markClean(uuid: String, updatedAt: Long) =
-        withContext(Dispatchers.IO) { dao.markClean(uuid, updatedAt) }
 
     suspend fun purgeTombstones(before: Long) =
         withContext(Dispatchers.IO) { dao.purgeTombstones(before) }

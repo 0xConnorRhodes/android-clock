@@ -22,7 +22,8 @@ class AppContainer(database: AppDatabase) {
         TimezoneRepository(database.timeZonesDao(), syncDao, notifyLocalChange)
     }
     val timerRepository: TimerRepository by lazy {
-        TimerRepository(database.timersDao(), syncDao, notifyLocalChange)
+        // Timers are app-local since v30: no sync dao, no local-change poke.
+        TimerRepository(database.timersDao())
     }
     val stopwatchRepository: StopwatchRepository by lazy {
         StopwatchRepository(database.stopwatchDao(), syncDao, notifyLocalChange)
