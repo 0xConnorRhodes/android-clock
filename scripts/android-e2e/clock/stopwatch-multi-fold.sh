@@ -29,15 +29,18 @@ adb_e install -r "$APK" >/dev/null
 PKG="$(adb_e shell pm list packages 2>/dev/null | tr -d '\r' \
     | grep -oE "^package:${E2E_PKG}(\\.[a-z]+)?" | head -1 | cut -d: -f2 || true)"
 [ -n "$PKG" ] || { echo "scenario(fold): install produced no ${E2E_PKG}* package" >&2; exit 1; }
-adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
-adb_e shell appops set "$PKG" SCHEDULE_EXACT_ALARM allow
 adb_e shell settings put system screen_off_timeout 6000000
 adb_e shell svc power stayon true
 adb_e shell input keyevent KEYCODE_WAKEUP
 adb_e shell cmd statusbar collapse >/dev/null 2>&1 || true
 
-# fresh state + DB
+# fresh state + DB - pm clear resets runtime permissions AND appops, so
+# both grants must come AFTER it (they used to sit before the clear: on a
+# pooled -read-only instance every boot is a first boot, and the app then
+# parks on its "Double-check!" exact-alarm screen instead of the stopwatch)
 adb_e shell pm clear "$PKG" >/dev/null
+adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
+adb_e shell appops set "$PKG" SCHEDULE_EXACT_ALARM allow
 e2e_launch "$PKG"
 dismiss_pager() {
     local i=0
@@ -125,11 +128,19 @@ note "displays: $DISPLAYS"
 
 start_singleton
 seed_named
+SEED_EPOCH=$(date +%s)
+# stretch renders LIVE minutes since its seed (seeded 41m ago), so a leg
+# that runs after the minute rolls over must expect the current value, not
+# a literal 41 (±1: the render/dump boundary can straddle a rollover)
+assert_stretch_minutes() {
+    local m=$(( 41 + ( $(date +%s) - SEED_EPOCH ) / 60 ))
+    e2e_assert_text "$m" || e2e_assert_text "$((m + 1))"
+}
 go_stopwatch_tab
 e2e_wait_text "walk" 15
 e2e_assert_text "stretch"
 e2e_assert_text "05"
-e2e_assert_text "41"
+assert_stretch_minutes
 note "unfolded inner display: walk + stretch visible together"
 shot 0 stopwatch-multi-unfolded-inner
 
@@ -139,7 +150,7 @@ sleep 4
 go_stopwatch_tab
 e2e_wait_text "walk" 15
 e2e_assert_text "stretch"
-e2e_assert_text "41"
+assert_stretch_minutes
 note "folded cover display: walk + stretch visible together"
 shot 1 stopwatch-multi-folded-cover
 
