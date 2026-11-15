@@ -187,19 +187,20 @@ if [ $((DEV_H * 60 + DEV_M)) -ge 45 ]; then
     TMPDB2=$(mktemp -d)
     adb_e pull "/data/user_de/0/$PKG/databases/com.bnyro.clock" "$TMPDB2/db" >/dev/null 2>&1 || true
     adb_e pull "/data/user_de/0/$PKG/databases/com.bnyro.clock-wal" "$TMPDB2/db-wal" >/dev/null 2>&1 || true
-    EN=$(python3 - "$TMPDB2" <<'PY'
+    LATE_ID=$(python3 - "$TMPDB2" <<'PY'
 import sqlite3, sys, glob
 files = glob.glob(sys.argv[1] + "/db*")
 con = sqlite3.connect(files[0])
-rows = con.execute("select enabled from alarms where label = 'e2e late'").fetchall()
-print(rows[0][0] if rows else "none")
+rows = con.execute("select uuid, enabled from alarms where label = 'e2e late'").fetchall()
+print(rows[0][0] + " " + str(rows[0][1]) if rows else "none")
 PY
 )
     rm -rf "$TMPDB2"
-    [ "$EN" = "1" ] || { echo "scenario: late one-shot landed disabled (enabled=$EN) - never rang" >&2; exit 1; }
+    LATE_UUID="${LATE_ID%% *}"; LATE_EN="${LATE_ID##* }"
+    [ "$LATE_EN" = "1" ] || { echo "scenario: late one-shot landed disabled (enabled=$LATE_EN) - never rang" >&2; exit 1; }
     note "one-shot at an already-passed time landed ENABLED (re-anchored on tomorrow's ring)"
     # remove it so the single-alarm assertions below hold
-    fire_cmd '{"action":"alarm_delete","id":"e2e late"}'
+    fire_cmd "{\"action\":\"alarm_delete\",\"id\":\"$LATE_UUID\"}"
     sleep 2
 else
     note "skipping the late-one-shot leg (device clock before 00:45)"
