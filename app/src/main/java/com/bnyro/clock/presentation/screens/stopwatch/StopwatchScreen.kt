@@ -66,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -771,14 +772,17 @@ private fun TimeDisplay(
     showProgress: Boolean = true,
     onToggle: (() -> Unit)? = null
 ) {
-    // Interior glow (the agent mockup option D): each circle tap toggle restarts a
-    // soft white radial fill inside the ring - fades in fast (130ms), out
-    // slower (320ms), ~28% peak alpha at the center. Drawn before the digits
-    // so it paints behind them, and clipped to the circle so it never spills
-    // past the ring. The tween runs in composition scope, so Compose scales it
-    // with the system animator duration scale (0 = instant, effectively off).
+    // Interior glow (the agent mockup option D, refined 2026-11-14): each circle
+    // tap toggle restarts a soft white radial fill inside the ring - fades in
+    // fast (130ms), out slower (320ms), ~28% peak alpha at its brightest
+    // point - whose center follows the tap offset instead of the circle
+    // center. Drawn before the digits so it paints behind them, and clipped
+    // to the circle so it never spills past the ring. The tween runs in
+    // composition scope, so Compose scales it with the system animator
+    // duration scale (0 = instant, effectively off).
     val glowTrigger = remember { mutableIntStateOf(0) }
     val glowAlpha = remember { Animatable(0f) }
+    val glowCenter = remember { mutableStateOf(Offset.Zero) }
     LaunchedEffect(glowTrigger.intValue) {
         if (glowTrigger.intValue == 0) return@LaunchedEffect
         glowAlpha.snapTo(0f) // a tap mid-glow restarts cleanly, never stacks
@@ -791,9 +795,12 @@ private fun TimeDisplay(
     ) {
         if (showProgress) {
             // First child: paints under the digits and the ring. Same size
-            // modifier chain as the ring, so layout is unchanged. Radial
-            // falloff: strongest at the center, feathered out to nothing
-            // before the ring band; clip keeps every pixel inside the circle.
+            // modifier chain as the ring, so layout is unchanged - and because
+            // both boxes resolve to the same size centered in the same parent,
+            // the tap offset maps 1:1 into this box's coordinates. Radial
+            // falloff is measured from the tap point (brightest there, half
+            // strength half a ring radius away, gone by one ring radius);
+            // clip keeps every pixel inside the circle.
             Box(
                 modifier = Modifier
                     .heightIn(0.dp, 320.dp)
@@ -804,7 +811,8 @@ private fun TimeDisplay(
                         Brush.radialGradient(
                             0f to Color.White.copy(alpha = 0.28f),
                             0.5f to Color.White.copy(alpha = 0.14f),
-                            0.85f to Color.Transparent
+                            0.85f to Color.Transparent,
+                            center = glowCenter.value
                         )
                     )
                     .then(
@@ -866,7 +874,8 @@ private fun TimeDisplay(
                             Modifier
                                 .testTag(StopwatchRingTapTag)
                                 .pointerInput(Unit) {
-                                    detectTapGestures {
+                                    detectTapGestures { offset ->
+                                        glowCenter.value = offset // bloom from the tap point
                                         glowTrigger.intValue++ // light the interior glow
                                         currentOnToggle?.invoke()
                                     }

@@ -117,6 +117,59 @@ glow_sig() {
         -f rawvideo -pix_fmt rgb24 - 2>/dev/null | sha256sum | cut -d' ' -f1) || true
 }
 
+# integer mean gray (0..255) of a crop. PNG X Y W H.
+mean_gray() {
+    ffmpeg -v error -i "$1" -vf "crop=$4:$5:$2:$3" -f rawvideo -pix_fmt gray - 2>/dev/null \
+        | python3 -c 'import sys; d=sys.stdin.buffer.read(); print(int(sum(d)/len(d)) if d else 0)'
+}
+
+# v30: the interior glow must center on the TAP POINT, not the circle center.
+# Tap near the ring's edge (DX off center), then measure mean luma in small
+# crops of caps landed inside the ~450ms glow window:
+#   tap crop    - v30 lights this (bright spot at the finger)
+#   mirror crop - mirrored across the center, 1.6 radii from the tap: v30
+#                 dark; v28 would light it as much as the tap point
+#   band crop   - the off-text band above the center: v30 dark (0.98 radii
+#                 from the tap); v28 lit it
+# The winning cap is kept as $E2E_OUT/PREFIX.png (mid-glow evidence shot).
+# Leaves the watch TOGGLED; the caller undoes. Args: DX DY PREFIX DISPLAY_ID
+# (empty = plain screencap).
+glow_point_probe() {
+    local dx="$1" dy="$2" prefix="$3" disp="$4"
+    local attempt f cap t m c cx cy w h cw ch tx ty mx my by disp2
+    local capcmd="screencap -p /sdcard/e2e_gpt.png"
+    [ -n "$disp" ] && capcmd="screencap -d $(display_id "$disp") -p /sdcard/e2e_gpt.png"
+    read -r cx cy w h <<< "$(ring_geom)"
+    cw=$((w * 8 / 100)); ch=$cw
+    tx=$((cx + dx)); ty=$((cy + dy))   # the tap point (near the ring's edge)
+    mx=$((cx - dx)); my=$((cy - dy))   # mirrored across the circle center
+    by=$((cy - h * 28 / 100))          # off-text band above the center
+    for attempt in 1 2 3; do
+        timeout 20 adb -s "$ANDROID_SERIAL" shell input tap "$tx" "$ty" || true
+        for f in 0 1 2 3; do
+            cap="$E2E_OUT/$prefix-try$attempt-$f.png"
+            timeout 20 adb -s "$ANDROID_SERIAL" shell "$capcmd" >/dev/null 2>&1 || true
+            timeout 20 adb -s "$ANDROID_SERIAL" pull /sdcard/e2e_gpt.png "$cap" >/dev/null 2>&1 || true
+            timeout 10 adb -s "$ANDROID_SERIAL" shell rm -f /sdcard/e2e_gpt.png >/dev/null 2>&1 || true
+            [ -s "$cap" ] || continue
+            t=$(mean_gray "$cap" "$((tx - cw / 2))" "$((ty - ch / 2))" "$cw" "$ch")
+            m=$(mean_gray "$cap" "$((mx - cw / 2))" "$((my - ch / 2))" "$cw" "$ch")
+            c=$(mean_gray "$cap" "$((cx - cw / 2))" "$((by - ch / 2))" "$cw" "$ch")
+            note "  tap=$t mirror=$m band=$c ($prefix attempt $attempt cap $f)"
+            if [ -n "$t" ] && [ "$t" -gt $((m + 12)) ] && [ "$t" -gt $((c + 12)) ]; then
+                cp "$cap" "$E2E_OUT/$prefix.png"
+                note "glow bright at the tap point, dark at mirror + center band ($prefix)"
+                return 0
+            fi
+        done
+        note "tap-point probe attempt $attempt missed the glow window; undoing toggle, retrying"
+        timeout 20 adb -s "$ANDROID_SERIAL" shell input tap "$tx" "$ty" || true
+        sleep 0.8
+    done
+    echo "scenario(fold): glow never localized to the tap point ($prefix)" >&2
+    exit 1
+}
+
 display_id() { # HWC_DISPLAY_INDEX -> 64-bit id
     adb_e shell dumpsys SurfaceFlinger --display-id 2>/dev/null | tr -d '\r' \
         | grep "(HWC display $1)" | grep -oE 'Display [0-9]+' | head -1 | awk '{print $2}'
@@ -230,6 +283,14 @@ note "displays: $DISPLAYS"
 posture
 go_ring
 shot 0 01-unfold-ring-fresh
+read -r _ _ UW _ <<< "$(ring_geom)"
+# v30: glow follows the tap point (unfolded), then undo back to fresh
+glow_point_probe $(( UW * 40 / 100 )) 0 10-unfold-glow-at-tap 0
+e2e_wait_text "Pause" 10
+tap_ring 0 0
+sleep 1
+e2e_wait_text "Resume" 10
+note "unfold: glow follows the tap point"
 glow_probe 300 0 unfold-start 0     # off-center tap: starts + catches the mid-glow
 e2e_wait_text "Pause" 10
 read -r UX UY _ _ <<< "$(ring_geom)"
@@ -251,6 +312,14 @@ adb_e emu fold
 sleep 4
 posture
 go_ring
+read -r _ _ FW _ <<< "$(ring_geom)"
+# v30: glow follows the tap point on the cover display too, then undo
+glow_point_probe $(( FW * 40 / 100 )) 0 12-fold-glow-at-tap 1
+e2e_wait_text "Pause" 10
+tap_ring 0 0
+sleep 1
+e2e_wait_text "Resume" 10
+note "fold: glow follows the tap point"
 glow_probe 250 0 fold-start 1
 e2e_wait_text "Pause" 10
 read -r FX FY _ _ <<< "$(ring_geom)"
@@ -261,17 +330,40 @@ e2e_wait_text "Resume" 10
 assert_frozen "fold: ring-tap pause" 1 "$FX" "$FY"
 shot 1 05-fold-ring-paused
 
+# ------------------------------ FAB / Lap / Stop regressions on the cover display
+e2e_tap_text "Resume"               # FAB still starts on the cover display
+e2e_wait_text "Pause" 10
+sleep 1
+e2e_tap_text "Pause"
+e2e_wait_text "Resume" 10
+note "fold: play/pause FAB still toggles"
+shot 1 06-fold-fab-toggled
+e2e_tap_text "Resume"
+e2e_wait_text "Pause" 10
+e2e_tap_text "Lap"
+e2e_assert_text "Overall time"
+note "fold: lap button still records a lap"
+shot 1 07-fold-lap-recorded
+e2e_tap_text "Stop"
+i=0
+until e2e_text_on_screen "Resume"; do
+    [ "$i" -lt 10 ] || { echo "scenario(fold): ring did not reset after stop" >&2; exit 1; }
+    sleep 1; i=$((i + 1))
+done
+note "fold: stop button still resets to the fresh ring"
+shot 1 08-fold-after-stop
+
 # ------------------------------------- fold/unfold cycle twice, final states
 adb_e emu unfold
 sleep 4
 posture
 go_ring
 e2e_wait_text "Resume" 10           # paused singleton survived the transitions
-shot 0 06-unfold-after-cycle
+shot 0 09-unfold-after-cycle
 adb_e emu fold
 sleep 4
 posture
 go_ring
 e2e_wait_text "Resume" 10
-shot 1 07-fold-after-cycle
+shot 1 10-fold-after-cycle
 note "PASS"

@@ -97,6 +97,59 @@ glow_sig() {
         -f rawvideo -pix_fmt rgb24 - 2>/dev/null | sha256sum | cut -d' ' -f1) || true
 }
 
+# integer mean gray (0..255) of a crop. PNG X Y W H.
+mean_gray() {
+    ffmpeg -v error -i "$1" -vf "crop=$4:$5:$2:$3" -f rawvideo -pix_fmt gray - 2>/dev/null \
+        | python3 -c 'import sys; d=sys.stdin.buffer.read(); print(int(sum(d)/len(d)) if d else 0)'
+}
+
+# v30: the interior glow must center on the TAP POINT, not the circle center.
+# Tap near the ring's edge (80% of the radius from center), then measure mean
+# luma in small crops of caps landed inside the ~450ms glow window:
+#   tap crop   - v30 lights this (bright spot at the finger)
+#   mirror crop - mirrored across the center, 1.6 radii from the tap: v30
+#                dark; v28 would light it as much as the tap point
+#   band crop  - the off-text band above the center (glow_probe's band):
+#                v30 dark (0.98 radii from the tap); v28 lit it
+# The winning cap is kept as $E2E_OUT/PREFIX.png (mid-glow evidence shot).
+# Leaves the watch TOGGLED; the caller undoes. Args: DX DY PREFIX DISPLAY_ID
+# (empty = plain screencap).
+glow_point_probe() {
+    local dx="$1" dy="$2" prefix="$3" disp="$4"
+    local attempt f cap t m c cx cy w h cw ch tx ty mx my by
+    local capcmd="screencap -p /sdcard/e2e_gpt.png"
+    [ -n "$disp" ] && capcmd="screencap -d $disp -p /sdcard/e2e_gpt.png"
+    read -r cx cy w h <<< "$(ring_geom)"
+    cw=$((w * 8 / 100)); ch=$cw
+    tx=$((cx + dx)); ty=$((cy + dy))   # the tap point (near the ring's edge)
+    mx=$((cx - dx)); my=$((cy - dy))   # mirrored across the circle center
+    by=$((cy - h * 28 / 100))          # off-text band above the center
+    for attempt in 1 2 3; do
+        timeout 20 adb -s "$ANDROID_SERIAL" shell input tap "$tx" "$ty" || true
+        for f in 0 1 2 3; do
+            cap="$E2E_OUT/$prefix-try$attempt-$f.png"
+            timeout 20 adb -s "$ANDROID_SERIAL" shell "$capcmd" >/dev/null 2>&1 || true
+            timeout 20 adb -s "$ANDROID_SERIAL" pull /sdcard/e2e_gpt.png "$cap" >/dev/null 2>&1 || true
+            timeout 10 adb -s "$ANDROID_SERIAL" shell rm -f /sdcard/e2e_gpt.png >/dev/null 2>&1 || true
+            [ -s "$cap" ] || continue
+            t=$(mean_gray "$cap" "$((tx - cw / 2))" "$((ty - ch / 2))" "$cw" "$ch")
+            m=$(mean_gray "$cap" "$((mx - cw / 2))" "$((my - ch / 2))" "$cw" "$ch")
+            c=$(mean_gray "$cap" "$((cx - cw / 2))" "$((by - ch / 2))" "$cw" "$ch")
+            note "  tap=$t mirror=$m band=$c ($prefix attempt $attempt cap $f)"
+            if [ -n "$t" ] && [ "$t" -gt $((m + 12)) ] && [ "$t" -gt $((c + 12)) ]; then
+                cp "$cap" "$E2E_OUT/$prefix.png"
+                note "glow bright at the tap point, dark at mirror + center band ($prefix)"
+                return 0
+            fi
+        done
+        note "tap-point probe attempt $attempt missed the glow window; undoing toggle, retrying"
+        timeout 20 adb -s "$ANDROID_SERIAL" shell input tap "$tx" "$ty" || true
+        sleep 0.8
+    done
+    echo "scenario: glow never localized to the tap point ($prefix)" >&2
+    exit 1
+}
+
 # Tap inside the ring, then take three caps immediately after touch-up (the
 # input CLI completes only after injection, so these land inside the ~450ms
 # glow window). The off-text interior band of at least one cap must differ
@@ -150,6 +203,15 @@ e2e_tap_text "Stopwatch"
 sleep 1
 e2e_wait_text "Resume" 10
 e2e_screenshot 01-ring-fresh
+
+# ------------------------------- glow centers on the tap point (the v30 change)
+read -r GX GY GW GH <<< "$(ring_geom)"
+glow_point_probe $(( GW * 40 / 100 )) 0 10-glow-at-tap ""
+e2e_wait_text "Pause" 10
+tap_ring 0 0                      # undo the probe's start: back to fresh
+sleep 1
+e2e_wait_text "Resume" 10
+note "glow follows the tap point on the phone AVD"
 
 # ------------------------------------------------- off-center ring tap starts
 glow_probe 250 0 02-start ""       # starts the watch; catches the mid-glow

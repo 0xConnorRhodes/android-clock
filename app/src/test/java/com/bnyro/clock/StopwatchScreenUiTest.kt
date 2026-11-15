@@ -250,6 +250,95 @@ class StopwatchScreenUiTest {
     }
 
     @Test
+    fun ringGlowCentersOnTheTapPointNotTheCircleCenter() {
+        // Two clearly off-center taps, mirrored across the circle center. The
+        // glow must bloom at whichever point was tapped LAST: bright at the
+        // tap point, dark at the mirrored point - then swap when the second
+        // tap restarts the glow centered on the new tap point.
+        Settings.Global.putFloat(
+            ApplicationProvider.getApplicationContext<Context>().contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        )
+        rule.mainClock.autoAdvance = false
+        var toggles = 0
+        rule.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                StopwatchScreenContent(
+                    rows = listOf(running(StopwatchEntity.ID, null, 5_000)),
+                    now = now,
+                    onClickSettings = {},
+                    onStartDefault = {},
+                    onPauseResumeDefault = { toggles++ },
+                    onLapDefault = {},
+                    onStopDefault = {},
+                    onStartNamed = {},
+                    onLap = {},
+                    onPauseResume = {},
+                    onStop = {}
+                )
+            }
+        }
+        rule.waitForIdle()
+        val node = rule.onNodeWithTag(StopwatchRingTapTag, useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val origin = node.boundsInRoot.topLeft
+        // Mirror-image diagonal points, ~62% of the radius from the center:
+        // well inside the circle, vertically clear of the centered digits.
+        // They are also >1 radius apart, so v28's falloff measured from the
+        // tap makes the mirrored point fully transparent.
+        val tapA = Offset(node.size.width * 0.72f, node.size.height * 0.28f)
+        val tapB = Offset(node.size.width * 0.28f, node.size.height * 0.72f)
+
+        fun lumaAt(local: Offset): Int {
+            val p = origin + local
+            val c = rule.onRoot().captureToImage().asAndroidBitmap()
+                .getPixel(p.x.toInt(), p.y.toInt())
+            return (((c shr 16) and 0xff) + ((c shr 8) and 0xff) + (c and 0xff)) / 3
+        }
+
+        val ring = rule.onNodeWithTag(StopwatchRingTapTag, useUnmergedTree = true)
+        val aBefore = lumaAt(tapA)
+        val bBefore = lumaAt(tapB)
+
+        // Tap near A, sample at the fade-in peak
+        ring.performTouchInput { click(tapA) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(150L)
+        rule.waitForIdle()
+        val aDuring = lumaAt(tapA)
+        val bDuring = lumaAt(tapB)
+        assertTrue(
+            "glow must brighten near the tap point (a before=$aBefore during=$aDuring)",
+            aDuring > aBefore + 15
+        )
+        assertTrue(
+            "opposite point must stay dark when the glow centers on the tap " +
+                "(b before=$bBefore during=$bDuring)",
+            bDuring < bBefore + 10
+        )
+
+        // Second tap at B mid-glow: restart, now centered on B instead of A
+        ring.performTouchInput { click(tapB) }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(150L)
+        rule.waitForIdle()
+        val aAfter = lumaAt(tapA)
+        val bAfter = lumaAt(tapB)
+        assertTrue(
+            "restart must light the new tap point (b before=$bBefore after=$bAfter)",
+            bAfter > bBefore + 15
+        )
+        assertTrue(
+            "previous tap point must fall back dark after the restart " +
+                "(a before=$aBefore after=$aAfter)",
+            aAfter < aBefore + 10
+        )
+        rule.runOnIdle { assertEquals(2, toggles) }
+        rule.mainClock.autoAdvance = true
+    }
+
+    @Test
     fun twoNamedStopwatchesShowTogetherWithNames() {
         setContent(
             listOf(
