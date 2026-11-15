@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # clock: multiple stopwatches on the Pixel Fold form factors (unfolded inner
-# + folded cover display). Run OUTSIDE the standard runner against a booted
-# pixel_9_pro_fold AVD (see the android-dev skill's fold section):
+# + folded cover display). Run via the standard runner against the pooled
+# fold AVD (one AVD covers both postures via `adb emu fold`):
+#
+#   scripts/bin/android-e2e clock stopwatch-multi-fold --device-class fold
+#
+# Or standalone against any booted pixel_9_pro_fold AVD (see the
+# android-dev skill's fold section):
 #
 #   ANDROID_SERIAL=emulator-5577 E2E_OUT=/tmp/foldout E2E_PKG=com.bnyro.clock \
 #     scripts/android-e2e/clock/stopwatch-multi-fold.sh <apk-path>
@@ -11,7 +16,7 @@
 # re-navigate, assert + screenshot the cover display.
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
-APK="${1:?usage: stopwatch-multi-fold.sh <apk-path>}"
+APK="${1:-${E2E_APK:?usage: pass an apk path, or run via android-e2e --device-class fold}}"
 PKG="${E2E_PKG:?}"
 note() { echo "scenario(fold): $*" >&2; }
 

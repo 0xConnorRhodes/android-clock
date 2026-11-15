@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # clock: ring (circle view) tap-to-toggle on the Pixel Fold form factors.
-# Run OUTSIDE the standard runner against a booted pixel_9_pro_fold AVD
-# (see the android-dev skill's fold section):
+# Run via the standard runner against the pooled fold AVD (one AVD covers
+# folded AND unfolded postures via `adb emu fold`/`unfold`):
+#
+#   scripts/bin/android-e2e clock stopwatch-circle-tap-fold --device-class fold
+#
+# Or standalone against any booted pixel_9_pro_fold AVD (see the
+# android-dev skill's fold section):
 #
 #   ANDROID_SERIAL=emulator-5577 E2E_OUT=/tmp/foldout E2E_PKG=com.bnyro.clock \
 #     scripts/android-e2e/clock/stopwatch-circle-tap-fold.sh <apk-path>
@@ -14,7 +19,7 @@
 # counting/frozen is checked by hashing a screenshot crop of the ring center.
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
-APK="${1:?usage: stopwatch-circle-tap-fold.sh <apk-path>}"
+APK="${1:-${E2E_APK:?usage: pass an apk path, or run via android-e2e --device-class fold}}"
 PKG="${E2E_PKG:?}"
 note() { echo "scenario(fold): $*" >&2; }
 
