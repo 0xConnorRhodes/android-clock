@@ -81,6 +81,35 @@ done
 note "timer_create -> running-timer notification live (1h)"
 adb_e logcat -d -s RemoteCommand:* | tail -3
 
+# the countdown actually runs: an 8s timer fired the same way must reach
+# state=ringing on its own (Room row is the app's own countdown landing)
+fire_cmd '{"action":"timer_create","seconds":8,"label":"e2e chime"}'
+i=0
+until adb_e shell "dumpsys notification --noredact" 2>/dev/null | grep -q "e2e chime"; do
+    [ "$i" -lt 15 ] || { echo "scenario: short-timer notification never appeared" >&2; exit 1; }
+    sleep 1; i=$((i + 1))
+done
+i=0
+# let the 8s timer expire on its own, then verify the ring in Room: state
+# running -> ringing is the app's own countdown landing (local ring proof)
+sleep 10
+TMPCHIME=$(mktemp -d)
+adb_e pull "/data/user_de/0/$PKG/databases/app_database" "$TMPCHIME/db" >/dev/null 2>&1 || true
+adb_e pull "/data/user_de/0/$PKG/databases/app_database-wal" "$TMPCHIME/db-wal" >/dev/null 2>&1 || true
+CHIME_STATE=$(python3 - "$TMPCHIME" <<'PY'
+import sqlite3, sys, glob
+files = glob.glob(sys.argv[1] + "/db*")
+con = sqlite3.connect(files[0])
+rows = con.execute("select state from timers where label = 'e2e chime'").fetchall()
+print(rows[0][0] if rows else "none")
+PY
+)
+rm -rf "$TMPCHIME"
+[ "$CHIME_STATE" = "ringing" ] || { echo "scenario: 8s timer did not ring locally (state: $CHIME_STATE)" >&2; exit 1; }
+note "8s timer rang locally (state=ringing) - countdown ran"
+adb_e shell input keyevent KEYCODE_VOLUME_DOWN >/dev/null 2>&1 || true  # hush the ring
+stop_timer_service() { adb_e shell am force-stop "$PKG" >/dev/null; }
+stop_timer_service; sleep 1
 # the timer screen shows the countdown card (screenshot: the ticking
 # chronometer keeps uiautomator from idling - dumps are unreliable here)
 e2e_launch "$PKG"   # bring the app forward over the trampoline
@@ -137,6 +166,38 @@ e2e_tap_text "Alarm"
 e2e_wait_text "e2e gym" 15
 e2e_assert_text "One time"   # endOccurrences=1 rendered (time shows as 7:30 AM in the AVD locale)
 note "alarm_create -> one-shot alarm in the list"
+# one-shot at a time that has ALREADY passed today must land ENABLED: it used
+# to arm on the spent run and self-disable before its first ring (found via
+# RemoteCommandsTest's time-of-day flake, fixed by
+# AlarmHelper.getLiveRepetitionStart). Skip the leg on a device clock before
+# 00:45 local, where the picked time hasn't passed yet.
+DEV_HM=$(adb_e shell date +%H%M | tr -d '\r')
+DEV_H=$((10#${DEV_HM%%[0-9][0-9]})); DEV_M=$((10#${DEV_HM: -2}))
+if [ $((DEV_H * 60 + DEV_M)) -ge 45 ]; then
+    LATE=$(( (DEV_H - 1) * 3600000 + DEV_M * 60000 ))   # one hour ago
+    fire_cmd "{\"action\":\"alarm_create\",\"time\":$LATE,\"endOccurrences\":1,\"label\":\"e2e late\"}"
+    i=0
+    until e2e_text_on_screen "e2e late"; do
+        [ "$i" -lt 15 ] || { echo "scenario: late one-shot never appeared in the list" >&2; exit 1; }
+        sleep 1; i=$((i + 1))
+    done
+    TMPDB2=$(mktemp -d)
+    adb_e pull "/data/user_de/0/$PKG/databases/app_database" "$TMPDB2/db" >/dev/null 2>&1 || true
+    adb_e pull "/data/user_de/0/$PKG/databases/app_database-wal" "$TMPDB2/db-wal" >/dev/null 2>&1 || true
+    EN=$(python3 - "$TMPDB2" <<'PY'
+import sqlite3, sys, glob
+files = glob.glob(sys.argv[1] + "/db*")
+con = sqlite3.connect(files[0])
+rows = con.execute("select enabled from alarms where label = 'e2e late'").fetchall()
+print(rows[0][0] if rows else "none")
+PY
+)
+    rm -rf "$TMPDB2"
+    [ "$EN" = "1" ] || { echo "scenario: late one-shot landed disabled (enabled=$EN) - never rang" >&2; exit 1; }
+    note "one-shot at an already-passed time landed ENABLED (re-anchored on tomorrow's ring)"
+else
+    note "skipping the late-one-shot leg (device clock before 00:45)"
+fi
 e2e_screenshot 03-alarm-created
 
 # alarm ids resolve by unique prefix: disable it by the first chars of its uuid

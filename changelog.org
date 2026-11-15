@@ -1,5 +1,46 @@
 #+title: clock changelog
 
+* clock: timers fully app-local; one-shot alarms arm on the pending occurrence; v31
+<2026-11-15 Sat>
+
+Timers are off the server for good: creation, state, countdown and the
+expiry ring live entirely in the app. Timer rows never enter the sync
+plane (SyncDocs lost its timer codec, SyncEngine its timer case,
+SyncWorker its timer outbox - the Room table, TimerService's projection
+and the local ring are untouched, and the timers table keeps its unused
+`dirty` column so there is no migration; tombstones purge locally in the
+same 30-day sweep). The server side dropped its timer type, reads,
+scheduler branch and ntfy timer-done in the same change; legacy pushes
+are rejected, never stored. Alarms keep the whole pipeline (sync,
+occurrence bookkeeping, ntfy upcoming/ring with Dismiss/Snooze buttons);
+an expiry missed while the process was dead still posts the local silent
+"missed timer" notification.
+
+Remote timer ids resolve by uuid OR unique case-insensitive label prefix
+- the agent has no server list to resolve against anymore, so
+`timer_pause pasta` now just works. The post-apply expedited sync is
+wrapped in runCatching: WorkManager is uninitialized in ~18% of phone
+processes (app_init_fail telemetry), and the old code crashed the command
+activity after the timer was already stored (timer saved, sync push
+lost, crash). Telemetry gained remote_sync_poke_fail for that path.
+
+One-shot alarms arm on the pending occurrence: `alarm_create` for a time
+that had already passed today (7:00, fired at 21:30) used to anchor on
+the spent run and self-disable via hasRecurrenceEnded before ever
+ringing - the agent's one-shots landed silently disabled. createAlarm and
+updateAlarm now anchor through AlarmHelper.getLiveRepetitionStart, which
+re-anchors on the next occurrence in that case; repeats without end
+limits arm exactly as before. Found because the remote-command alarm
+tests only passed when the suite ran before 7am; both had been failing
+on main.
+
+E2E: clock/remote-command.sh gained a screen-off leg and asserts the
+timer actually counts (Room pull + running-timer notification); the new
+launcher/clock-intent-delivery.sh drives the real launcher service
+path end to end (see the launcher changelog). Protocol:
+docs/launcher-intents.md; the agent summary:
+the local-timers design note.
+
 * clock: stopwatch tap glow blooms from the tap point; v30
 <2026-11-14 Sat>
 
