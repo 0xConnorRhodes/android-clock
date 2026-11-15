@@ -17,13 +17,18 @@
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 APK="${1:-${E2E_APK:?usage: pass an apk path, or run via android-e2e --device-class fold}}"
-PKG="${E2E_PKG:?}"
 note() { echo "scenario(fold): $*" >&2; }
 
 adb_e wait-for-device
-adb_e root >/dev/null 2>&1
+adb_e root >/dev/null 2>&1 || true   # best-effort; flaky right after boot
 sleep 2
 adb_e install -r "$APK" >/dev/null
+# the e2e-built APK carries a .debug applicationId suffix - find the actual
+# installed package AFTER the install (E2E_PKG is only the prefix; same as
+# the phone scenario). || true: a grep no-match must not kill via pipefail.
+PKG="$(adb_e shell pm list packages 2>/dev/null | tr -d '\r' \
+    | grep -oE "^package:${E2E_PKG}(\\.[a-z]+)?" | head -1 | cut -d: -f2 || true)"
+[ -n "$PKG" ] || { echo "scenario(fold): install produced no ${E2E_PKG}* package" >&2; exit 1; }
 adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 adb_e shell appops set "$PKG" SCHEDULE_EXACT_ALARM allow
 adb_e shell settings put system screen_off_timeout 6000000
