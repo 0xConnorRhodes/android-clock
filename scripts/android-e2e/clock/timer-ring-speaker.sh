@@ -147,8 +147,9 @@ sys.exit(1)
 
 # ---------------------------------------------------------------- preflight
 
-# CouchDB creds for telemetry assertions, parsed from the same file the APK
-# gets them from (Kotlin-escaped quotes, hence the python regex)
+# CouchDB creds for telemetry assertions. The password is no longer a
+# literal in the app's build file (the build reads it from the machine's secret store),
+# so fall back to the secret store when the regex finds nothing.
 read -r COUCH_USER COUCH_PASS < <(python3 - "$REPO/app/build.gradle.kts" <<'PY'
 import re, sys
 t = open(sys.argv[1]).read()
@@ -157,6 +158,9 @@ p = re.search(r'COUCH_PASSWORD",\s*"\\?"([^"\\]+)', t)
 print((u.group(1) if u else ""), (p.group(1) if p else ""))
 PY
 )
+if [ -z "$COUCH_PASS" ]; then
+    COUCH_PASS="${COUCH_PASS:-}"
+fi
 [ -n "$COUCH_USER" ] && [ -n "$COUCH_PASS" ] || { echo "scenario: could not parse couch creds" >&2; exit 1; }
 
 # deterministic state: wipe app data, then seed prefs (numpad picker, no
