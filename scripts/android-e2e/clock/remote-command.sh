@@ -94,8 +94,8 @@ i=0
 # running -> ringing is the app's own countdown landing (local ring proof)
 sleep 10
 TMPCHIME=$(mktemp -d)
-adb_e pull "/data/user_de/0/$PKG/databases/app_database" "$TMPCHIME/db" >/dev/null 2>&1 || true
-adb_e pull "/data/user_de/0/$PKG/databases/app_database-wal" "$TMPCHIME/db-wal" >/dev/null 2>&1 || true
+adb_e pull "/data/user_de/0/$PKG/databases/com.bnyro.clock" "$TMPCHIME/db" >/dev/null 2>&1 || true
+adb_e pull "/data/user_de/0/$PKG/databases/com.bnyro.clock-wal" "$TMPCHIME/db-wal" >/dev/null 2>&1 || true
 CHIME_STATE=$(python3 - "$TMPCHIME" <<'PY'
 import sqlite3, sys, glob
 files = glob.glob(sys.argv[1] + "/db*")
@@ -182,8 +182,8 @@ if [ $((DEV_H * 60 + DEV_M)) -ge 45 ]; then
         sleep 1; i=$((i + 1))
     done
     TMPDB2=$(mktemp -d)
-    adb_e pull "/data/user_de/0/$PKG/databases/app_database" "$TMPDB2/db" >/dev/null 2>&1 || true
-    adb_e pull "/data/user_de/0/$PKG/databases/app_database-wal" "$TMPDB2/db-wal" >/dev/null 2>&1 || true
+    adb_e pull "/data/user_de/0/$PKG/databases/com.bnyro.clock" "$TMPDB2/db" >/dev/null 2>&1 || true
+    adb_e pull "/data/user_de/0/$PKG/databases/com.bnyro.clock-wal" "$TMPDB2/db-wal" >/dev/null 2>&1 || true
     EN=$(python3 - "$TMPDB2" <<'PY'
 import sqlite3, sys, glob
 files = glob.glob(sys.argv[1] + "/db*")
