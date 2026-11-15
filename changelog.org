@@ -1,5 +1,23 @@
 #+title: clock changelog
 
+* clock: stopwatch tap glow blooms from the tap point; v30
+<2026-11-14 Sat>
+
+The v28 interior glow no longer radiates from the circle center: the radial
+gradient is centered on the captured tap offset, so the bright spot (same
+≈28% peak alpha, same falloff measured from the tap, still clipped inside
+the ring and drawn behind the digits) appears where the finger landed -
+roughly half strength half a ring radius from the tap, gone by one radius.
+Timing is unchanged (130ms in, 320ms out, ~450ms total), a second tap
+mid-glow restarts centered on the new point, the play/pause FAB path stays
+glow-free, and the tween still rides the system animation scale. New
+Robolectric pixel test proves localization (tap point brightens, mirrored
+point stays dark, mid-glow re-tap re-centers the bloom); e2e
+glow_point_probe in stopwatch-circle-tap{,-fold}.sh asserts mean luma at
+the tap crop beats the mirror and center-band crops and saves the mid-glow
+evidence shot in both fold postures (cover display also gained
+FAB/Lap/Stop coverage).
+
 * clock: remote commands arrive as the launcher intents; UnifiedPush wake retired; v29
 <2026-11-14 Sat>
 
