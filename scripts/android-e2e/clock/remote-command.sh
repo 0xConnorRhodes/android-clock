@@ -198,6 +198,9 @@ PY
     rm -rf "$TMPDB2"
     [ "$EN" = "1" ] || { echo "scenario: late one-shot landed disabled (enabled=$EN) - never rang" >&2; exit 1; }
     note "one-shot at an already-passed time landed ENABLED (re-anchored on tomorrow's ring)"
+    # remove it so the single-alarm assertions below hold
+    fire_cmd '{"action":"alarm_delete","id":"e2e late"}'
+    sleep 2
 else
     note "skipping the late-one-shot leg (device clock before 00:45)"
 fi
