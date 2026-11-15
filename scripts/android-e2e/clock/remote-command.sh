@@ -165,6 +165,8 @@ note "timer_cancel -> notification gone"
 
 # ---------------------------------------------------------------- alarm_create
 fire_cmd '{"action":"alarm_create","time":27000000,"endOccurrences":1,"label":"e2e gym"}'
+e2e_launch "$PKG"   # the chime leg force-stopped the app; bring it back up
+dismiss_pager
 e2e_tap_text "Alarm"
 e2e_wait_text "e2e gym" 15
 e2e_assert_text "One time"   # endOccurrences=1 rendered (time shows as 7:30 AM in the AVD locale)
