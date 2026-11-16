@@ -1,5 +1,37 @@
 #+title: clock changelog
 
+* clock: commands arrive as broadcasts - zero UI; v33
+<2026-11-16 Sun>
+
+Connor's rule: a clock command must not open the Clock app. The v32-and-
+earlier entry point was a translucent ACTIVITY, and startActivity always
+surfaces the app (a brief Clock foreground on every command). v33 swaps
+the entry point to an exported broadcast receiver
+(com.bnyro.clock/.remote.RemoteCommandReceiver - same action and `cmd`
+extra): the launcher broadcasts the command, the receiver applies it on
+a background thread via the same RemoteCommands executor (goAsync keeps
+the receiver alive; failures surface raw on the Remote commands channel),
+and the app never leaves the background. The activity is deleted.
+
+The launcher side broadcasts receiver-targeted specs and skips the
+overlay/fallback machinery entirely - broadcasts need no draw-over-apps
+grant, so clock commands also work with the grant revoked - and gained
+QUERY_ALL_PACKAGES so PackageManager resolution of receiver components
+works for any target app (Android 11+ visibility was silently hiding
+every non-visible target from getReceiverInfo). Protocol component
+change is documented in docs/launcher-intents.md and
+the no-UI delivery design note (the agent's payload shape is
+unchanged except the component string; the CLI emits the new one).
+
+Unit: receiver delivers the cmd extra through the executor (injection
+seam for Robolectric's non-App application); launcher: receiver-targeted
+specs broadcast and never fall back, missing components still surface
+ActivityNotFound. E2E (clock-intent-delivery, release build as
+com.bnyro.clock, phone + fold AVDs): timer/stopwatch/alarm legs assert
+the command took effect (Room pulls) AND the foreground activity is
+never com.bnyro.clock - screenshots checked, screen on, folded and
+unfolded, app backgrounded and force-stopped.
+
 * clock: v31 shipped as the debug twin (com.bnyro.clock.debug); v32 fixes the package; release gate added
 <2026-11-16 Sun>
 
