@@ -1,5 +1,55 @@
 #+title: clock changelog
 
+* clock: v31 shipped as the debug twin (com.bnyro.clock.debug); v32 fixes the package; release gate added
+<2026-11-16 Sun>
+
+Release defect found by the agent on the real phone: clock v31.apk in the
+sync folder was a DEBUG build - its manifest package was
+com.bnyro.clock.debug (the debug build type's applicationIdSuffix), so
+installing it created a twin app next to the real com.bnyro.clock, and
+the agent's fired intent (component com.bnyro.clock/.remote.
+RemoteCommandActivity) failed with ActivityNotFoundException twice on
+2026-11-16 (07:01, 07:03 CST) while the real app still had none of the
+port changes. android-release has always built assembleDebug; for apps
+without a debug applicationIdSuffix that is indistinguishable from the
+release package, but Clock (the ClockYou fork) carries the suffix.
+
+v29 and v30 had the same defect (same build path, same suffix - see
+git history: android-release has built assembleDebug since the repo
+import and the suffix predates it), so Connor's real com.bnyro.clock
+gained nothing from any sync-folder release; only the debug twin
+carried the port changes. The 2026-11-14 "v28 before v29 landed"
+reading of the delivery failure was incomplete - the real app never had
+the component at any point; the phone-telemetry "update" that evening
+was the twin being installed/updated.
+
+Fixes:
+
+- The release variant (com.bnyro.clock, no suffix) is now debug-signed
+  (signingConfig = debug) so it installs with the same key as every
+  debug-signed APK; android-release detects a debug applicationIdSuffix and
+  builds/ships assembleRelease for that app (music_player/launcher
+  unaffected - no suffix, still debug variant).
+- New release gate in android-release: after the signature check, aapt
+  dump badging must report the app's applicationId (suffix-free) and the
+  exact release versionCode, or the release aborts before touching the
+  sync folder. This gate passed for v32.
+- StopwatchService crashed the whole process (ForegroundServiceDidNot
+  StartInTimeException) whenever it was started with an empty stopwatch
+  table: onCreate projected the empty table and stopped the service
+  before onStartCommand's startForeground ran. Release builds hit this
+  on the AVDs (it killed an in-flight timer ring); onCreate no longer
+  stops the service on an empty projection (onStartCommand's existing
+  empty branch handles it cleanly after startForeground).
+
+Verified: shipped clock v32.apk manifest package com.bnyro.clock,
+versionCode 32, RemoteCommandActivity declared with the
+com.bnyro.clock.remote.COMMAND action and present in the dex; delivery
+e2e (release build installed as com.bnyro.clock, the exact the agent
+component string) green on the phone AVD and the fold AVD - direct
+delivery screen off and on, local 8s ring, fallback tap, fold postures.
+Connor should uninstall the leftover debug twin himself.
+
 * clock: timers fully app-local; one-shot alarms arm on the pending occurrence; v31
 <2026-11-15 Sat>
 
