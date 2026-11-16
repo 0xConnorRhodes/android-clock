@@ -2,6 +2,7 @@ package com.bnyro.clock.remote
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.bnyro.clock.AppContainer
@@ -45,6 +46,7 @@ class RemoteCommandsTest {
 
     @After
     fun tearDown() {
+        RemoteCommandReceiver.execute = { ctx, cmd -> RemoteCommands.execute(ctx, cmd) }
         db.close()
     }
 
@@ -60,6 +62,32 @@ class RemoteCommandsTest {
     }
 
     // -- timers ---------------------------------------------------------
+
+    @Test
+    fun `receiver delivers the cmd extra like the executor`() {
+        // the v33 broadcast front door: no activity, no UI - the receiver
+        // must apply the command in the background exactly like execute()
+        // inject the executor with this test's in-memory container (the
+        // receiver normally casts the app context to App)
+        RemoteCommandReceiver.execute = { ctx, cmd ->
+            RemoteCommands.apply(ctx, container, cmd)
+        }
+        val receiver = RemoteCommandReceiver()
+        receiver.onReceive(
+            context,
+            Intent(context, RemoteCommandReceiver::class.java).putExtra(
+                "cmd", """{"action":"timer_create","seconds":90,"label":"tea"}""",
+            ),
+        )
+        val deadline = System.currentTimeMillis() + 10_000
+        var created = false
+        while (System.currentTimeMillis() < deadline) {
+            val rows = runBlocking { container.timerRepository.getActive() }
+            if (rows.any { it.label == "tea" }) { created = true; break }
+            Thread.sleep(100)
+        }
+        assertTrue(created)
+    }
 
     @Test
     fun `timer create runs and stays app-local`() = runBlocking {
