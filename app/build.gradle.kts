@@ -64,6 +64,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // The release script ships THIS variant for this app (the debug
+            // build type carries the .debug applicationIdSuffix, so a debug
+            // APK installs as a separate twin app - shipped as v31 by
+            // mistake, 2026-11-15). Debug-signed so it installs with the
+            // same key as every other app's APK and android-release's signature
+            // gate still applies.
+            signingConfig = signingConfigs.getByName("debug")
 
         }
         debug {

@@ -94,9 +94,15 @@ class StopwatchService : Service() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
 
-        // project the table: current rows first (restores after process death), then follow sync
+        // project the table: current rows first (restores after process death), then follow sync.
+        // An EMPTY projection must not run here: project() stops the service before
+        // onStartCommand's startForeground() runs, which is a guaranteed
+        // ForegroundServiceDidNotStartInTimeException crash (it killed the
+        // process - and any ringing timer - on release builds started with an
+        // empty table, 2026-11-16). onStartCommand's ACTION_SYNC branch
+        // handles the empty case cleanly after startForeground.
         runCatching { runBlocking(Dispatchers.IO) { stopwatchRepository.getAll() } }
-            .getOrNull()?.let { project(it) }
+            .getOrNull()?.let { rows -> if (rows.isNotEmpty()) project(rows) }
         scope.launch {
             stopwatchRepository.stream().collect { project(it) }
         }
