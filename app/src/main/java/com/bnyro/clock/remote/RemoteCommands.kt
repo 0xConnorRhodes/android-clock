@@ -26,7 +26,7 @@ class RemoteCommandException(message: String) : Exception(message)
 
 /**
  * Executes one remote command (the `cmd` JSON string extra the launcher
- * delivers to [RemoteCommandActivity]) against the local Room tables, the
+ * delivers to [RemoteCommandReceiver]) against the local Room tables, the
  * same write path a UI tap takes: repositories stamp + mark dirty, the
  * timer/stopwatch services project the change, and the next sync pushes
  * it to the server. This replaced the old trigger route (REST writes on
@@ -41,6 +41,10 @@ object RemoteCommands {
 
     private const val DEFAULT_TIMER_ADD_MS = 60_000L
     private const val TAG = "RemoteCommands"
+
+    /** Short human summary of a command (the action), for logs. */
+    fun summary(cmdJson: String): String =
+        runCatching { org.json.JSONObject(cmdJson).optString("action", "?") }.getOrDefault("?")
 
     /** The activity entry: parse, apply, then poke an expedited sync (the
      *  change is already applied - a broken sync enqueue must never crash
