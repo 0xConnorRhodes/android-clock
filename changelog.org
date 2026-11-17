@@ -1,7 +1,10 @@
 #+title: clock changelog
 
-* clock: commands arrive as broadcasts - zero UI; v33
+* clock: commands arrive as broadcasts - zero UI; v34
 <2026-11-16 Sun>
+
+(v33 shipped the same code and was superseded by the version gate within
+minutes; v34 is canonical.)
 
 Connor's rule: a clock command must not open the Clock app. The v32-and-
 earlier entry point was a translucent ACTIVITY, and startActivity always
