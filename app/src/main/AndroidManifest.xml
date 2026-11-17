@@ -94,19 +94,19 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- Remote command front door (fork divergence; receiver since v33 -
-             through v32 it was a translucent ACTIVITY, which surfaced the
-             app on every command). the launcher broadcasts here with the
-             gadget `intent` command; the command is applied entirely in
-             the background and synced. Same action + `cmd` extra as the
-             activity had. -->
-        <receiver
-                android:name=".remote.RemoteCommandReceiver"
-                android:exported="true">
+        <!-- Remote command front door (fork divergence, since v16): the launcher fires
+             this translucent trampoline with the gadget `intent` command; the command is
+             applied locally and synced, replacing the old REST + UnifiedPush route. -->
+        <activity
+                android:name=".remote.RemoteCommandActivity"
+                android:exported="true"
+                android:excludeFromRecents="true"
+                android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="com.bnyro.clock.remote.COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-        </receiver>
+        </activity>
 
         <!-- FGS-start hop when a background start is refused (see ServiceKicker). -->
         <receiver
