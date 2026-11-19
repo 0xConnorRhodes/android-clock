@@ -1,5 +1,43 @@
 #+title: clock changelog
 
+* clock: notification tap opens the specific timer or stopwatch - v37
+<2026-11-19 Wed>
+
+Connor: tapping a stopwatch/timer notification opened the app on the wrong
+tab, and he then had to find the active stopwatch by hand. Timer
+notifications shared one content intent with no destination at all (tap →
+preferences default tab), the stopwatch notification went to the stopwatch
+tab only, and a tap while the app was open was delivered to nobody - no
+launchMode, no onNewIntent, so the running activity never saw the intent.
+
+Every timer notification (running, finished/ringing, missed) now carries
+its stable localId and the stopwatch notification the featured row's uuid,
+via a SHOW_TIMER / SHOW_STOPWATCH intent plus a delivery nonce
+(navigation/NotificationRouting.kt: stable ids are the routing key, never
+the label). Notification intents use CLEAR_TOP|SINGLE_TOP so a tap is
+delivered to the live activity's onNewIntent; launchMode stays standard so
+external SET_ALARM/SET_TIMER intents still stack a dialog instance as
+before. MainActivity consumes the target once per delivery (the nonce
+guards against activity recreation re-delivering the same intent - same
+pattern as audiobook_player's launch-intent re-anchor), switches the pager
+tab, and the routed screen scrolls its list to the item's card and flashes
+a 3.5 s primary border. A tapped item that no longer exists lands on the
+correct tab, never on a wrong card, never a crash. Notification
+appearance, actions, timers/stopwatch behavior, and the remote protocol
+are unchanged.
+
+E2E: notification-tap-navigation (phone: warm stopwatch tap from another
+tab, second stopwatch after the featured row flips, timer tap, expired
+timer tap, cold start after BACK) and notification-tap-navigation-fold
+(unfolded + cover). The shade cannot be uiautomator-dumped while a
+chronometer ticks - the scenarios tap cards by calibrated coordinates with
+exactly one clock notification per leg, screenshots reviewed
+(learnings/shade-e2e-taps-chronometer-kills-uiautomator-idle.md; the
+seed helper's adb-shell-drains-heredoc gotcha is in
+the shared android learnings/adb-shell-drains-function-heredoc-stdin.md).
+Robolectric NotificationRoutingTest covers intent → target resolution and
+once-per-delivery consumption.
+
 * clock: remote command receiver guarded by the shared signature permission
 <2026-11-19 Thu>
 

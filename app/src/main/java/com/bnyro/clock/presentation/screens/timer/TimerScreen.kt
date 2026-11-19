@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -41,6 +42,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,11 +72,13 @@ import com.bnyro.clock.presentation.screens.timer.components.TimerItem
 import com.bnyro.clock.presentation.screens.timer.model.TimerModel
 import com.bnyro.clock.util.Preferences
 import com.bnyro.clock.util.extensions.KeepScreenOn
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimerScreen(
-    onClickSettings: () -> Unit, timerModel: TimerModel, settingsModel: SettingsModel
+    onClickSettings: () -> Unit, timerModel: TimerModel, settingsModel: SettingsModel,
+    focusTimerId: Int? = null
 ) {
     val context = LocalContext.current
     val showExampleTimers = Preferences.instance.getBoolean(Preferences.timerShowExamplesKey, true)
@@ -89,6 +93,20 @@ fun TimerScreen(
     var selectedPresets by remember { mutableStateOf(setOf<Int>()) }
 
     val scheduledObjects by timerModel.scheduledObjects.collectAsState()
+
+    // notification-tap routing: scroll the routed timer into view and flash a highlight
+    val listState = rememberLazyListState()
+    var highlightedTimerId by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(focusTimerId, scheduledObjects) {
+        val id = focusTimerId ?: return@LaunchedEffect
+        val index = scheduledObjects.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            listState.animateScrollToItem(index)
+            highlightedTimerId = id
+            delay(3500)
+            if (highlightedTimerId == id) highlightedTimerId = null
+        }
+    }
     val screenTitle = if (selectedPresets.isNotEmpty()) {
         "${selectedPresets.size} Selected"
     } else {
@@ -136,13 +154,14 @@ fun TimerScreen(
             }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
                 verticalArrangement = Arrangement.Top
             ) {
                 items(scheduledObjects, key = { it.id }) { obj ->
-                    TimerItem(obj, timerModel)
+                    TimerItem(obj, timerModel, highlighted = obj.id == highlightedTimerId)
                 }
             }
             KeepScreenOn()
