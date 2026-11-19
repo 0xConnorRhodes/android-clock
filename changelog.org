@@ -1,5 +1,20 @@
 #+title: clock changelog
 
+* clock: remote command receiver guarded by the shared signature permission
+<2026-11-19 Thu>
+
+The v33 remote front door (.remote.RemoteCommandReceiver) was exported
+with no android:permission - anything on the phone could broadcast a
+timer/alarm/stopwatch command. It now requires
+com.connor.forge.permission.REMOTE_COMMAND, a signature-level
+permission declared by the launcher (the sender), so only apps signed
+with the shared build certificate can deliver a command. No behavior
+change for the agent: the launcher holds the permission, delivery is
+unchanged (launcher clock-intent-delivery e2e passes every leg).
+Note for e2e/adb debugging: `am broadcast` as plain shell (uid 2000)
+is now denied; run `adb root` first (clock-intent-delivery already
+does) or fire through the launcher's debug seam.
+
 * clock: timer and stopwatch commands anchor to when they were given (originMs) - v35
 <2026-11-19 Wed>
 

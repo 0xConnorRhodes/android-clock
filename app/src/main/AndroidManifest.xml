@@ -99,10 +99,15 @@
              app on every command). the launcher broadcasts here with the
              gadget `intent` command; the command is applied entirely in
              the background and synced. Same action + `cmd` extra as the
-             activity had. -->
+             activity had.
+
+             Guarded by the shared signature-level permission
+             (declared in the launcher): only apps signed with the shared
+             build certificate can deliver a command. -->
         <receiver
                 android:name=".remote.RemoteCommandReceiver"
-                android:exported="true">
+                android:exported="true"
+                android:permission="com.connor.forge.permission.REMOTE_COMMAND">
             <intent-filter>
                 <action android:name="com.bnyro.clock.remote.COMMAND" />
             </intent-filter>
