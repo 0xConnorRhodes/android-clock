@@ -1,5 +1,47 @@
 #+title: clock changelog
 
+* clock: timer and stopwatch commands anchor to when they were given (originMs) - v35
+<2026-11-19 Wed>
+
+Lag compensation for remote commands. The 2026-11-17 5-minute timer took
+14.5 s from message to confirmation (most of it the agent-side processing)
+and the timer effectively started that late, because timerCreate and
+stopwatchStart anchored at the EXECUTION instant. Commands now carry an
+optional `originMs` (epoch ms in the SERVER frame - when the command was
+given; the agent's clock CLI sends it, that half is the agent's). When present
+and valid (not >5 s in the future, not >24 h old), timer_create anchors
+`endsAt = localOrigin + durationMs` and stopwatch_start anchors
+`startedAt` in all three start shapes (fresh named, fresh default,
+default resuming from paused) - NO cap on the compensation. Validation
+failure falls back to today's execution anchor and says so in telemetry.
+
+Two traps handled along the way. A compensated end already in the past
+clamps to `now` before persisting: the ring cannot happen in the past,
+and an unclamped RUNNING row older than MISSED_GRACE_MS would take
+TimerService's SILENT missed path - clamped, restore expires it at once,
+audibly (learnings/compensated-timer-past-end-must-clamp.md). And
+`updatedAt` stays a fresh stamp on every compensated write; only the
+measured instants anchor (LWW must keep winning).
+
+Every originMs-bearing timer_create/stopwatch_start emits a
+`remote_command` telemetry doc (action, originMs, executedAt, lagMs,
+anchored, fallback reason) - the deterministic per-command lag record
+the agent reads back from the telemetry database. Rider: a `cmdId` string
+dedupes redeliveries for 24 h (SharedPreferences, inert until the agent
+starts sending one). Absent originMs/cmdId: behavior byte-identical to
+before (11 new RemoteCommandsTest cases; e2e no-origin legs assert it).
+
+E2E is scripts/android-e2e/clock/lag-compensation.sh on the pooled fold
+AVD, RELEASE build (the variant that ships; needed a new android-e2e
+`--release` flag - debug installs as the .debug twin), folded and
+unfolded with screenshots: 60 s timer commanded 10 s past rang 52 s
+later (shade card captured); stopwatch commanded 15 s past read 17 s on
+the first Room read; telemetry docs landed with anchored=true,
+lagMs=11.1 s/15.3–15.7 s. Unchanged-behavior legs green. Found and fixed
+along the way: a stray quote in scenario shell can silently delete legs
+while the run still passes (the shared android learnings/e2e-stray-quote-
+silently-deletes-legs.md).
+
 * clock: duplicate "walk" notification was the leftover debug twin - diagnosis only, no release
 <2026-11-17 Mon>
 

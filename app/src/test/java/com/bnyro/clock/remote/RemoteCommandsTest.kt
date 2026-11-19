@@ -279,6 +279,140 @@ class RemoteCommandsTest {
         assertTrue(fail("""{"action":"stopwatch_stop"}""").contains("needs a ref"))
     }
 
+    // -- lag compensation (originMs) -------------------------------------
+
+    /** Server-frame originMs N seconds in the past (SyncClock offset is 0
+     *  under Robolectric, so server frame == local frame in tests). */
+    private fun originSecondsAgo(s: Long) = System.currentTimeMillis() - s * 1000
+
+    @Test
+    fun `timer create anchors endsAt at originMs`() = runBlocking {
+        // the whole point of the feature: a 60s timer commanded 10s ago rings 50s from NOW
+        exec("""{"action":"timer_create","seconds":60,"originMs":${originSecondsAgo(10)}}""")
+        val timer = container.timerRepository.getActive().single()
+        val now = System.currentTimeMillis()
+        assertEquals(60_000L, timer.durationMs)
+        assertTrue("endsAt=${timer.endsAt} now=$now",
+            timer.endsAt!! in now + 45_000..now + 55_000)
+    }
+
+    @Test
+    fun `timer create without originMs anchors at execution like before`() = runBlocking {
+        exec("""{"action":"timer_create","seconds":60}""")
+        val timer = container.timerRepository.getActive().single()
+        val now = System.currentTimeMillis()
+        assertTrue("endsAt=${timer.endsAt} now=$now",
+            timer.endsAt!! in now + 57_000..now + 63_000)
+    }
+
+    @Test
+    fun `timer create with future origin falls back to execution`() = runBlocking {
+        // >5s tolerance: unusable stamp, today's behavior, telemetry records the fallback
+        exec("""{"action":"timer_create","seconds":60,"originMs":${System.currentTimeMillis() + 300_000}}""")
+        val timer = container.timerRepository.getActive().single()
+        val now = System.currentTimeMillis()
+        assertTrue("endsAt=${timer.endsAt} now=$now",
+            timer.endsAt!! in now + 57_000..now + 63_000)
+    }
+
+    @Test
+    fun `timer create with stale origin falls back to execution`() = runBlocking {
+        exec("""{"action":"timer_create","seconds":60,"originMs":${originSecondsAgo(25 * 3600)}}""")
+        val timer = container.timerRepository.getActive().single()
+        val now = System.currentTimeMillis()
+        assertTrue(timer.endsAt!! in now + 57_000..now + 63_000)
+    }
+
+    @Test
+    fun `lag past the duration clamps endsAt to now - no silent missed path`() = runBlocking {
+        // Anchored end is 4min in the past (> MISSED_GRACE_MS): unclamped it
+        // would restore as a silent "missed timer" notification + tombstone.
+        // The clamp puts endsAt≈now, which TimerService.restore expires at
+        // once, audibly. No cap on the compensation; the clamp only guards
+        // the restore path.
+        exec("""{"action":"timer_create","seconds":60,"originMs":${originSecondsAgo(300)}}""")
+        val timer = container.timerRepository.getActive().single()
+        assertEquals(TimerStates.RUNNING, timer.state)
+        val now = System.currentTimeMillis()
+        assertTrue("endsAt=${timer.endsAt} now=$now", timer.endsAt!! >= now - 5_000)
+        // and it must not be schedulable either (endsAt <= now expires immediately)
+        assertTrue(timer.endsAt!! <= now + 1_000)
+    }
+
+    @Test
+    fun `stopwatch start anchors startedAt at originMs`() = runBlocking {
+        exec("""{"action":"stopwatch_start","label":"walk","originMs":${originSecondsAgo(15)}}""")
+        val sw = container.stopwatchRepository.getAll().single()
+        val now = System.currentTimeMillis()
+        assertTrue("startedAt=${sw.startedAt} now=$now", sw.startedAt!! in now - 20_000..now - 10_000)
+        // first read already shows ~15s elapsed
+        val elapsed = sw.elapsed(now)
+        assertTrue("elapsed=$elapsed", elapsed in 10_000..20_000)
+    }
+
+    @Test
+    fun `stopwatch default start anchors and paused resume anchors`() = runBlocking {
+        // fresh unnamed default, origin 15s in the past
+        exec("""{"action":"stopwatch_start","originMs":${originSecondsAgo(15)}}""")
+        val running = container.stopwatchRepository.findByUuid(com.bnyro.clock.domain.model.StopwatchEntity.ID)!!
+        val now = System.currentTimeMillis()
+        assertTrue("startedAt=${running.startedAt}", running.startedAt!! in now - 20_000..now - 10_000)
+
+        // pause, then resume with an origin: the resumed run counts from the origin,
+        // accumulated time is kept, updatedAt is a fresh stamp (never backdated LWW)
+        exec("""{"action":"stopwatch_pause"}""")
+        val paused = container.stopwatchRepository.findByUuid(com.bnyro.clock.domain.model.StopwatchEntity.ID)!!
+        assertEquals(com.bnyro.clock.domain.model.StopwatchStates.PAUSED, paused.state)
+        val stampBeforeResume = paused.updatedAt
+        Thread.sleep(5)
+        exec("""{"action":"stopwatch_start","originMs":${originSecondsAgo(15)}}""")
+        val resumed = container.stopwatchRepository.findByUuid(com.bnyro.clock.domain.model.StopwatchEntity.ID)!!
+        val now2 = System.currentTimeMillis()
+        assertTrue("startedAt=${resumed.startedAt}", resumed.startedAt!! in now2 - 20_000..now2 - 10_000)
+        assertTrue("updatedAt must restamp", resumed.updatedAt > stampBeforeResume)
+        // elapsed = accumulated (pause moment) + 15s-ish of resumed run
+        val elapsed = resumed.elapsed(now2)
+        assertTrue("elapsed=$elapsed", elapsed >= paused.accumulatedMs + 10_000)
+    }
+
+    @Test
+    fun `stopwatch start without originMs unchanged and running start stays no-op`() = runBlocking {
+        exec("""{"action":"stopwatch_start"}""")
+        val fresh = container.stopwatchRepository.getAll().single()
+        val now = System.currentTimeMillis()
+        assertTrue("startedAt=${fresh.startedAt}", fresh.startedAt!! in now - 3_000..now)
+
+        // a second start (running no-op) must stay a no-op even with an origin
+        exec("""{"action":"stopwatch_start","originMs":${originSecondsAgo(15)}}""")
+        assertEquals(1, container.stopwatchRepository.getAll().size)
+        assertEquals(fresh.startedAt,
+            container.stopwatchRepository.getAll().single().startedAt)
+    }
+
+    @Test
+    fun `duplicate cmdId is ignored within ttl then honored again`() = runBlocking {
+        exec("""{"action":"timer_create","seconds":60,"cmdId":"same-uuid"}""")
+        exec("""{"action":"timer_create","seconds":60,"cmdId":"same-uuid"}""")
+        assertEquals("second delivery ignored", 1, container.timerRepository.getAll().size)
+
+        // a different cmdId is a different command
+        exec("""{"action":"timer_create","seconds":60,"cmdId":"other-uuid"}""")
+        assertEquals(2, container.timerRepository.getAll().size)
+
+        // past the 24h ttl the same cmdId executes again (inject a stale stamp)
+        val prefs = context.getSharedPreferences("remote_cmd_ids", Context.MODE_PRIVATE)
+        prefs.edit().putLong("same-uuid", System.currentTimeMillis() - 25 * 3600_000L).apply()
+        exec("""{"action":"timer_create","seconds":60,"cmdId":"same-uuid"}""")
+        assertEquals(3, container.timerRepository.getAll().size)
+    }
+
+    @Test
+    fun `commands without cmdId are never deduped`() = runBlocking {
+        exec("""{"action":"timer_create","seconds":60}""")
+        exec("""{"action":"timer_create","seconds":60}""")
+        assertEquals(2, container.timerRepository.getAll().size)
+    }
+
     // -- protocol -------------------------------------------------------
 
     @Test

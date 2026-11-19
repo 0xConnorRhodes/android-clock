@@ -42,6 +42,95 @@ object RemoteCommands {
     private const val DEFAULT_TIMER_ADD_MS = 60_000L
     private const val TAG = "RemoteCommands"
 
+    // -- lag compensation (originMs) ----------------------------------------
+
+    /** How far the converted origin may sit in the future and still anchor
+     *  (offset-measurement noise between server and phone frames). */
+    private const val ORIGIN_FUTURE_TOLERANCE_MS = 5_000L
+
+    /** Origins older than this are unusable (clock skew, stale queue) -
+     *  anchor at execution time instead. */
+    private const val ORIGIN_MAX_AGE_MS = 24 * 60 * 60_000L
+
+    /** A cmdId blocks redelivery for this long. */
+    private const val CMD_ID_TTL_MS = 24 * 60 * 60_000L
+
+    /**
+     * Lag compensation: a command that carries `originMs` (epoch ms in the
+     * SERVER frame, stamping when it was GIVEN - the agent's clock CLI sends
+     * it) anchors its measured instants there instead of at the execution
+     * instant, so relay/processing/cold-start delay stops shifting timers
+     * late and stopwatches under-reading. NO cap on the compensation: lag
+     * beyond the duration rings/reads immediately, that is the intended
+     * outcome. Absent originMs = today's behavior, exactly.
+     *
+     * Returns the phone-local anchor instant, or null when the command must
+     * anchor at execution time (absent origin, or an origin that failed
+     * validation - future/stale/unparsable - recorded in telemetry). Emits
+     * the per-command `remote_command` lag record either way; this is the
+     * deterministic record the agent reads back from the telemetry database.
+     */
+    private fun resolveAnchor(action: String, cmd: JSONObject): Long? {
+        if (!cmd.has("originMs") || cmd.isNull("originMs")) return null
+        val originMs = cmd.optLong("originMs", Long.MIN_VALUE)
+        val executedAt = SyncClock.now()
+        var anchored: Long? = null
+        var fallback: String? = null
+        if (originMs == Long.MIN_VALUE) {
+            fallback = "originMs unparsable"
+        } else {
+            val local = SyncClock.toLocal(originMs)
+            val now = System.currentTimeMillis()
+            when {
+                local > now + ORIGIN_FUTURE_TOLERANCE_MS -> fallback = "future origin"
+                local < now - ORIGIN_MAX_AGE_MS -> fallback = "stale origin"
+                else -> anchored = local
+            }
+        }
+        val payload = mutableMapOf<String, Any?>(
+            "action" to action,
+            "executedAt" to executedAt,
+            "anchored" to (anchored != null),
+            "fallback" to fallback,
+        )
+        if (originMs != Long.MIN_VALUE) {
+            payload["originMs"] = originMs // server frame, as received
+            payload["lagMs"] = executedAt - originMs
+        } else {
+            payload["originMs"] = cmd.opt("originMs")?.toString()
+        }
+        Telemetry.event("remote_command", payload)
+        return anchored
+    }
+
+    /**
+     * cmdId dedupe: a second delivery of a cmdId seen in the last 24 h is
+     * ignored (at-least-once broadcast delivery). Consumed on first
+     * processing attempt, success or failure - the agent's CLI issues a new
+     * cmdId per logical command. Inert today: nothing sends cmdId yet.
+     * SharedPreferences is the whole store: durable across process death,
+     * no schema, pruned on every check.
+     */
+    private fun duplicateCmdId(context: Context, cmd: JSONObject): Boolean {
+        val cmdId = cmd.optStringOrNull("cmdId") ?: return false
+        val prefs = context.getSharedPreferences("remote_cmd_ids", Context.MODE_PRIVATE)
+        synchronized(prefs) {
+            val cutoff = System.currentTimeMillis() - CMD_ID_TTL_MS
+            val stale = prefs.all.filterValues { (it as? Long ?: 0L) < cutoff }.keys
+            if (stale.isNotEmpty()) {
+                val edit = prefs.edit()
+                stale.forEach { edit.remove(it) }
+                edit.apply()
+            }
+            if (prefs.contains(cmdId)) {
+                Log.i(TAG, "duplicate cmdId $cmdId ignored")
+                return true
+            }
+            prefs.edit().putLong(cmdId, System.currentTimeMillis()).apply()
+            return false
+        }
+    }
+
     /** Short human summary of a command (the action), for logs. */
     fun summary(cmdJson: String): String =
         runCatching { org.json.JSONObject(cmdJson).optString("action", "?") }.getOrDefault("?")
@@ -77,6 +166,7 @@ object RemoteCommands {
         }
         val action = cmd.optString("action", "")
         if (action.isBlank()) throw RemoteCommandException("cmd needs an action")
+        if (duplicateCmdId(context, cmd)) return@withContext
         try {
             run(context, container, action, cmd)
         } catch (e: RemoteCommandException) {
@@ -124,6 +214,17 @@ object RemoteCommands {
         if (durationMs <= 0) throw RemoteCommandException("duration must be positive")
         val start = cmd.optBoolean("start", true)
         val now = System.currentTimeMillis()
+        // Anchored countdown: runs from when the command was GIVEN, no cap
+        // on the compensation. An end already in the past clamps to now -
+        // the ring cannot happen in the past, and TimerService.restore turns
+        // a RUNNING row older than MISSED_GRACE_MS into a SILENT missed
+        // notification, while endsAt≈now expires at once, audibly.
+        val localOrigin = resolveAnchor("timer_create", cmd)
+        val endsAt = when {
+            !start -> null
+            localOrigin == null -> now + durationMs
+            else -> maxOf(now, localOrigin + durationMs)
+        }
         container.timerRepository.saveLocal(
             TimerEntity(
                 uuid = UUID.randomUUID().toString(),
@@ -132,7 +233,7 @@ object RemoteCommands {
                 label = cmd.optStringOrNull("label"),
                 durationMs = durationMs,
                 state = if (start) TimerStates.RUNNING else TimerStates.PAUSED,
-                endsAt = if (start) now + durationMs else null,
+                endsAt = endsAt,
                 remainingMs = if (start) null else durationMs,
                 updatedAt = SyncClock.now(),
             ),
@@ -279,6 +380,10 @@ object RemoteCommands {
     private suspend fun stopwatchStart(context: Context, container: AppContainer, cmd: JSONObject) {
         val label = cmd.optStringOrNull("label")
         val now = System.currentTimeMillis()
+        // Anchored run: elapsed counts from when the command was GIVEN (all
+        // three start shapes below). updatedAt stays a fresh stamp - never
+        // backdate the LWW key (learnings/remote-writes-must-restamp-updatedat.md).
+        val startedAt = resolveAnchor("stopwatch_start", cmd) ?: now
         val entity = if (label == null) {
             // No name: the legacy unnamed default (fixed id), API semantics:
             // idle starts fresh, paused resumes, running is a no-op.
@@ -286,14 +391,14 @@ object RemoteCommands {
             when (existing?.state) {
                 StopwatchStates.RUNNING -> return
                 StopwatchStates.PAUSED -> existing.copy(
-                    state = StopwatchStates.RUNNING, startedAt = now, updatedAt = SyncClock.now())
-                else -> newStopwatch(StopwatchEntity.ID, null, container, now)
+                    state = StopwatchStates.RUNNING, startedAt = startedAt, updatedAt = SyncClock.now())
+                else -> newStopwatch(StopwatchEntity.ID, null, container, startedAt)
             }
         } else {
             val clash = container.stopwatchRepository.getAll()
                 .any { (it.label ?: "").lowercase() == label.lowercase() }
             if (clash) throw RemoteCommandException("stopwatch name $label is already in use")
-            newStopwatch(UUID.randomUUID().toString(), label, container, now)
+            newStopwatch(UUID.randomUUID().toString(), label, container, startedAt)
         }
         container.stopwatchRepository.saveLocal(entity)
         ServiceKicker.kickStopwatch(context)
@@ -303,12 +408,12 @@ object RemoteCommands {
         id: String,
         label: String?,
         container: AppContainer,
-        now: Long,
+        startedAt: Long,
     ): StopwatchEntity = StopwatchEntity(
         id = id,
         label = label,
         state = StopwatchStates.RUNNING,
-        startedAt = now,
+        startedAt = startedAt,
         sortOrder = container.stopwatchRepository.nextSortOrder(),
         updatedAt = SyncClock.now(),
     )
