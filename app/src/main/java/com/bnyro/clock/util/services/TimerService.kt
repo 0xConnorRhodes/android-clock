@@ -37,7 +37,6 @@ import com.bnyro.clock.domain.model.TimerEntity
 import com.bnyro.clock.domain.model.TimerObject
 import com.bnyro.clock.domain.model.TimerStates
 import com.bnyro.clock.domain.model.WatchState
-import com.bnyro.clock.navigation.NotificationRouting
 import com.bnyro.clock.sync.MissedNotifier
 import com.bnyro.clock.sync.SyncClock
 import com.bnyro.clock.telemetry.Telemetry
@@ -84,11 +83,6 @@ class TimerService : Service() {
     private var lastRingStart = 0L
 
     private lateinit var contentIntent: PendingIntent
-
-    /**
-     * Plain open-the-app intent for the no-timer placeholder notification; every timer-specific
-     * notification builds its own routed intent via [timerTapIntent] instead.
-     */
 
     private val timerRepository by lazy { (application as App).container.timerRepository }
 
@@ -309,6 +303,7 @@ class TimerService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+
         // PARTIAL_WAKE_LOCK should make it so that uhhhhh the screen still turns off???
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TimerService::Lock").apply {
@@ -475,7 +470,7 @@ class TimerService : Service() {
      */
     private fun getNotification(timerObject: TimerObject, promote: Boolean = false) =
         NotificationCompat.Builder(this, NotificationHelper.TIMER_CHANNEL)
-            .setContentIntent(timerTapIntent(timerObject))
+            .setContentIntent(contentIntent)
             .setSmallIcon(R.drawable.ic_notification)
             .addAction(stopAction(timerObject)).addAction(pauseResumeAction(timerObject))
             .addAction(restarttimer(timerObject)).addAction(add5MinAction(timerObject))
@@ -764,7 +759,7 @@ class TimerService : Service() {
                     getString(R.string.finished_named_timer, it)
                 } ?: getString(R.string.timer_finished)
             )
-            .setContentIntent(timerTapIntent(timerObject))
+            .setContentIntent(contentIntent)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             // deliberately NO delete intent: it fires on any system/OEM-initiated
@@ -779,19 +774,6 @@ class TimerService : Service() {
             }
         return notification
     }
-
-    /**
-     * Tap destination for THIS timer: the timer tab with the timer's card scrolled to and
-     * highlighted. One PendingIntent per timer (requestCode = the stable localId) so with
-     * several notifications in the shade each opens its own timer.
-     */
-    private fun timerTapIntent(timerObject: TimerObject): PendingIntent =
-        PendingIntent.getActivity(
-            this,
-            timerObject.id,
-            NotificationRouting.timerTapIntent(this, timerObject.id),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
 
     private fun showFinishedNotification(timerObject: TimerObject) {
         // The ringing notification IS the foreground notification: a cached process

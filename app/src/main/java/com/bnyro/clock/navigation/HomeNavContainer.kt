@@ -16,14 +16,12 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.bnyro.clock.navigation.NotificationRouting
 import com.bnyro.clock.presentation.screens.alarm.AlarmScreen
 import com.bnyro.clock.presentation.screens.alarm.model.AlarmModel
 import com.bnyro.clock.presentation.screens.clock.ClockScreen
@@ -44,8 +42,7 @@ fun HomeNavContainer(
     timerModel: TimerModel,
     stopwatchModel: StopwatchModel,
     alarmModel: AlarmModel,
-    settingsModel: SettingsModel,
-    routedTarget: NotificationRouting.Target? = null
+    settingsModel: SettingsModel
 ) {
     val orientation = LocalConfiguration.current.orientation
     val coroutineScope = rememberCoroutineScope()
@@ -63,20 +60,6 @@ fun HomeNavContainer(
     val pagerState = rememberPagerState(
         initialPage = initialPageIndex
     ) { filteredRoutes.size }
-
-    // notification-tap routing (warm start): the cold start lands on the tab via initialTab,
-    // this moves an already-running pager to the routed tab
-    LaunchedEffect(routedTarget) {
-        val route = when (routedTarget) {
-            is NotificationRouting.Target.Timer -> HomeRoutes.Timer
-            is NotificationRouting.Target.Stopwatch -> HomeRoutes.Stopwatch
-            null -> return@LaunchedEffect
-        }
-        val index = filteredRoutes.indexOfFirst { it.route == route.route }
-        if (index != -1 && pagerState.currentPage != index) {
-            pagerState.animateScrollToPage(index)
-        }
-    }
 
     Scaffold(
         bottomBar = {
@@ -146,18 +129,14 @@ fun HomeNavContainer(
                             TimerScreen(
                                 onClickSettings = { onNavigate(NavRoutes.Settings.route) },
                                 timerModel = timerModel,
-                                settingsModel = settingsModel,
-                                focusTimerId =
-                                    (routedTarget as? NotificationRouting.Target.Timer)?.id
+                                settingsModel = settingsModel
                             )
                         }
 
                         HomeRoutes.Stopwatch -> {
                             StopwatchScreen(
                                 onClickSettings = { onNavigate(NavRoutes.Settings.route) },
-                                stopwatchModel = stopwatchModel,
-                                focusStopwatchId =
-                                    (routedTarget as? NotificationRouting.Target.Stopwatch)?.id
+                                stopwatchModel = stopwatchModel
                             )
                         }
                     }

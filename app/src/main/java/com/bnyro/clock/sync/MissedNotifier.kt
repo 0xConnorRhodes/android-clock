@@ -10,7 +10,6 @@ import androidx.core.app.NotificationManagerCompat
 import com.bnyro.clock.R
 import com.bnyro.clock.domain.model.Alarm
 import com.bnyro.clock.domain.model.Permission
-import com.bnyro.clock.navigation.NotificationRouting
 import com.bnyro.clock.telemetry.Telemetry
 import com.bnyro.clock.ui.MainActivity
 import com.bnyro.clock.util.NotificationHelper
@@ -31,10 +30,7 @@ object MissedNotifier {
         val contentIntent = PendingIntent.getActivity(
             context,
             localId,
-            // expired-while-away timer: same routing as a live timer notification - timer tab
-            // with that timer's card focused
-            NotificationRouting.timerTapIntent(context, localId)
-                .setAction(AlarmClock.ACTION_SHOW_TIMERS),
+            Intent(context, MainActivity::class.java).setAction(AlarmClock.ACTION_SHOW_TIMERS),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         NotificationManagerCompat.from(context).notify(

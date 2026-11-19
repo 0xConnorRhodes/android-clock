@@ -3,10 +3,8 @@ package com.bnyro.clock.presentation.screens.stopwatch
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +37,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -99,7 +96,6 @@ import com.bnyro.clock.util.TimeHelper
 import com.bnyro.clock.util.extensions.KeepScreenOn
 import com.bnyro.clock.util.extensions.addZero
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The progress ring of the ring-mode stopwatch; tapping anywhere on it toggles the watch. */
@@ -114,11 +110,7 @@ const val StopwatchRingGlowTag = "stopwatch_ring_glow"
  * named one exists), a card list takes over so every stopwatch and its name stays visible.
  */
 @Composable
-fun StopwatchScreen(
-    onClickSettings: () -> Unit,
-    stopwatchModel: StopwatchModel,
-    focusStopwatchId: String? = null
-) {
+fun StopwatchScreen(onClickSettings: () -> Unit, stopwatchModel: StopwatchModel) {
     val context = LocalContext.current
     val rows by stopwatchModel.rows.collectAsState()
     // wall-clock ticker: rows carry wall-clock instants, so elapsed time is computed per frame
@@ -133,7 +125,6 @@ fun StopwatchScreen(
         rows = rows,
         now = now,
         onClickSettings = onClickSettings,
-        focusStopwatchId = focusStopwatchId,
         onStartDefault = { stopwatchModel.start(context, null, StopwatchEntity.ID) },
         onPauseResumeDefault = { stopwatchModel.pauseResume(context, StopwatchEntity.ID) },
         onLapDefault = { stopwatchModel.lap(context, StopwatchEntity.ID) },
@@ -169,12 +160,9 @@ fun StopwatchScreenContent(
     onLap: (String) -> Unit,
     onPauseResume: (String) -> Unit,
     onStop: (String) -> Unit,
-    onReorder: (List<String>) -> Unit = {},
-    focusStopwatchId: String? = null
+    onReorder: (List<String>) -> Unit = {}
 ) {
     if (ringMode(rows)) {
-        // ring UI shows the single legacy stopwatch full-screen - landing on the tab is the
-        // whole routing job here, there is no list to scroll
         RingStopwatchUi(
             row = rows.firstOrNull { it.id == StopwatchEntity.ID },
             now = now,
@@ -194,8 +182,7 @@ fun StopwatchScreenContent(
             onLap = onLap,
             onPauseResume = onPauseResume,
             onStop = onStop,
-            onReorder = onReorder,
-            focusStopwatchId = focusStopwatchId
+            onReorder = onReorder
         )
     }
 }
@@ -434,8 +421,7 @@ private fun StopwatchListUi(
     onLap: (String) -> Unit,
     onPauseResume: (String) -> Unit,
     onStop: (String) -> Unit,
-    onReorder: (List<String>) -> Unit,
-    focusStopwatchId: String? = null
+    onReorder: (List<String>) -> Unit
 ) {
     var showNewDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -444,20 +430,6 @@ private fun StopwatchListUi(
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var dragIndex by remember { mutableStateOf(-1) }
-
-    // notification-tap routing: scroll the routed stopwatch into view and flash a highlight
-    var highlightedStopwatchId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(focusStopwatchId, rows) {
-        val id = focusStopwatchId ?: return@LaunchedEffect
-        val index = rows.indexOfFirst { it.id == id }
-        if (index >= 0) {
-            listState.animateScrollToItem(index)
-            highlightedStopwatchId = id
-            delay(3500)
-            if (highlightedStopwatchId == id) highlightedStopwatchId = null
-        }
-    }
-
     LaunchedEffect(rows) {
         if (draggingId != null) return@LaunchedEffect
         val byId = rows.associateBy { it.id }
@@ -485,7 +457,6 @@ private fun StopwatchListUi(
                         onLap = { onLap(row.id) },
                         onPauseResume = { onPauseResume(row.id) },
                         onStop = { onStop(row.id) },
-                        highlighted = row.id == highlightedStopwatchId,
                         modifier = Modifier
                             .animateItem()
                             .zIndex(if (dragging) 1f else 0f)
@@ -579,19 +550,12 @@ private fun StopwatchCard(
     onLap: () -> Unit,
     onPauseResume: () -> Unit,
     onStop: () -> Unit,
-    modifier: Modifier = Modifier,
-    highlighted: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     val state = watchState(row)
     val elapsed = row.elapsed(now)
     val name = row.label ?: stringResource(R.string.stopwatch)
-    // notification-tap focus flash: primary border fading in/out around the card
-    val focusBorder by animateDpAsState(if (highlighted) 2.dp else 0.dp, label = "focusBorder")
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .border(focusBorder, MaterialTheme.colorScheme.primary, CardDefaults.shape)
-    ) {
+    Card(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)

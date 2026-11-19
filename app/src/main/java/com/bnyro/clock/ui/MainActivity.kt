@@ -12,9 +12,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -24,7 +21,6 @@ import com.bnyro.clock.domain.model.Alarm
 import com.bnyro.clock.navigation.HomeRoutes
 import com.bnyro.clock.navigation.MainNavContainer
 import com.bnyro.clock.navigation.NavRoutes
-import com.bnyro.clock.navigation.NotificationRouting
 import com.bnyro.clock.navigation.homeRoutes
 import com.bnyro.clock.presentation.features.AlarmReceiverDialog
 import com.bnyro.clock.presentation.features.TimerReceiverDialog
@@ -43,12 +39,6 @@ class MainActivity : ComponentActivity() {
     val stopwatchModel by viewModels<StopwatchModel>()
     val timerModel by viewModels<TimerModel>()
     private var initialTab: HomeRoutes = HomeRoutes.Alarm
-
-    /**
-     * Notification-tap destination, consumed once per delivery (cold start here, warm start in
-     * [onNewIntent]). Recompose-driven: updating it from onNewIntent reroutes the live UI.
-     */
-    private var routedTarget by mutableStateOf<NotificationRouting.Target?>(null)
 
     lateinit var stopwatchService: StopwatchService
 
@@ -104,7 +94,6 @@ class MainActivity : ComponentActivity() {
 
         initialTab = when (intent?.action) {
             SHOW_STOPWATCH_ACTION -> HomeRoutes.Stopwatch
-            NotificationRouting.SHOW_TIMER_ACTION -> HomeRoutes.Timer
             AlarmClock.ACTION_SET_ALARM, AlarmClock.ACTION_SHOW_ALARMS -> HomeRoutes.Alarm
             AlarmClock.ACTION_SET_TIMER, AlarmClock.ACTION_SHOW_TIMERS -> HomeRoutes.Timer
             else -> homeRoutes.first {
@@ -114,7 +103,6 @@ class MainActivity : ComponentActivity() {
                 ) == it.route
             }
         }
-        routedTarget = NotificationRouting.consume(intent)
         enableEdgeToEdge()
         setContent {
             val settingsModel: SettingsModel = viewModel()
@@ -142,18 +130,10 @@ class MainActivity : ComponentActivity() {
                     getInitialTimer()?.let {
                         TimerReceiverDialog(it)
                     }
-                    MainNavContainer(settingsModel, initialTab, startDestination, routedTarget)
+                    MainNavContainer(settingsModel, initialTab, startDestination)
                 }
             }
         }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        // notification taps carry CLEAR_TOP|SINGLE_TOP: the live instance gets them here and
-        // routedTarget drives the tab switch + item scroll through recomposition
-        setIntent(intent)
-        routedTarget = NotificationRouting.consume(intent)
     }
 
     override fun onStart() {
