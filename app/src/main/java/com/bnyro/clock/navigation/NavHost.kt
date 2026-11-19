@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import com.bnyro.clock.navigation.NotificationRouting
 import com.bnyro.clock.presentation.screens.alarm.model.AlarmModel
 import com.bnyro.clock.presentation.screens.alarmpicker.AlarmPickerScreen
 import com.bnyro.clock.presentation.screens.clock.model.ClockModel
@@ -25,7 +26,8 @@ fun AppNavHost(
     settingsModel: SettingsModel,
     initialTab: HomeRoutes,
     startDestination: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    routedTarget: NotificationRouting.Target? = null
 ) {
     val alarmModel: AlarmModel = viewModel()
     val timerModel: TimerModel = viewModel()
@@ -53,7 +55,8 @@ fun AppNavHost(
                 timerModel = timerModel,
                 stopwatchModel = stopwatchModel,
                 initialTab = initialTab,
-                settingsModel = settingsModel
+                settingsModel = settingsModel,
+                routedTarget = routedTarget
             )
         }
         composable(NavRoutes.Settings.route,

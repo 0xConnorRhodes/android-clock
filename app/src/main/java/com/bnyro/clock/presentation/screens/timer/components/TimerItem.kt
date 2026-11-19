@@ -1,7 +1,9 @@
 package com.bnyro.clock.presentation.screens.timer.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,7 +59,7 @@ import com.bnyro.clock.util.extensions.addZero
 import java.time.ZonedDateTime
 
 @Composable
-fun TimerItem(obj: TimerObject, timerModel: TimerModel) {
+fun TimerItem(obj: TimerObject, timerModel: TimerModel, highlighted: Boolean = false) {
     val context = LocalContext.current
     val isFinished = obj.currentPosition.value <= 0
     val hours = obj.currentPosition.value / 3600000
@@ -67,8 +69,16 @@ fun TimerItem(obj: TimerObject, timerModel: TimerModel) {
     var showLabelEditor by remember { mutableStateOf(false) }
     var showRingtoneEditor by remember { mutableStateOf(false) }
 
+    // notification-tap focus flash: a primary border that fades in/out around the card
+    val borderWidth by animateDpAsState(if (highlighted) 2.dp else 0.dp, label = "focusBorder")
     ElevatedCard(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .border(
+                borderWidth,
+                MaterialTheme.colorScheme.primary,
+                RoundedCornerShape(20.dp)
+            ),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.elevatedCardColors()
     ) {

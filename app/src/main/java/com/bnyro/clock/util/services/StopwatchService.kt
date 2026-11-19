@@ -23,6 +23,7 @@ import com.bnyro.clock.R
 import com.bnyro.clock.domain.model.StopwatchEntity
 import com.bnyro.clock.domain.model.StopwatchStates
 import com.bnyro.clock.domain.model.WatchState
+import com.bnyro.clock.navigation.NotificationRouting
 import com.bnyro.clock.sync.SyncClock
 import com.bnyro.clock.ui.MainActivity
 import com.bnyro.clock.util.LiveActivities
@@ -55,6 +56,11 @@ class StopwatchService : Service() {
     private var notificationPermission = true
     private lateinit var contentIntent: PendingIntent
 
+    /**
+     * Plain open-the-app intent for the degenerate no-row notification; the featured row's
+     * notification rebuilds its routed intent on every projection via [rowTapIntent].
+     */
+
     /** Actions target the extra id, falling back to the featured (top-of-list) stopwatch. */
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -76,11 +82,12 @@ class StopwatchService : Service() {
 
         contentIntent = PendingIntent.getActivity(
             this,
-            8,
+            7,
+            // requestCode 7: kept DISTINCT from rowTapIntent's 8 - same action would collide
+            // under FLAG_UPDATE_CURRENT and leak routed extras into the degenerate fallback
             Intent(this, MainActivity::class.java).setAction(MainActivity.SHOW_STOPWATCH_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermission = ActivityCompat.checkSelfPermission(
                 this,
@@ -223,6 +230,19 @@ class StopwatchService : Service() {
     }
 
     /**
+     * Tap destination for the row this notification currently shows: the stopwatch tab with
+     * that row's card scrolled to and highlighted. Same requestCode (8) for every projection,
+     * so a featured-row change updates the PendingIntent's extras in place.
+     */
+    private fun rowTapIntent(row: StopwatchEntity): PendingIntent =
+        PendingIntent.getActivity(
+            this,
+            8,
+            NotificationRouting.stopwatchTapIntent(this, row.id),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+    /**
      * Platform Live Update: title is "Stopwatch" (or the row's name), the
      * elapsed time is the system chronometer (status-bar chip + promoted
      * shade card). Pause + Lap while running. No custom view - that blocks
@@ -255,7 +275,7 @@ class StopwatchService : Service() {
         }
         val builder = NotificationCompat.Builder(this, NotificationHelper.STOPWATCH_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentIntent(contentIntent)
+            .setContentIntent(rowTapIntent(row))
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .applyLiveChronometer(
                 title = title,
