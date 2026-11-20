@@ -78,7 +78,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun TimerScreen(
     onClickSettings: () -> Unit, timerModel: TimerModel, settingsModel: SettingsModel,
-    focusTimerId: Int? = null
+    focusTimerId: Int? = null,
+    focusNonce: Long = 0L
 ) {
     val context = LocalContext.current
     val showExampleTimers = Preferences.instance.getBoolean(Preferences.timerShowExamplesKey, true)
@@ -97,7 +98,7 @@ fun TimerScreen(
     // notification-tap routing: scroll the routed timer into view and flash a highlight
     val listState = rememberLazyListState()
     var highlightedTimerId by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(focusTimerId, scheduledObjects) {
+    LaunchedEffect(focusTimerId, focusNonce, scheduledObjects) {
         val id = focusTimerId ?: return@LaunchedEffect
         val index = scheduledObjects.indexOfFirst { it.id == id }
         if (index >= 0) {

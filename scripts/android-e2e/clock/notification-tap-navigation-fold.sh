@@ -57,7 +57,7 @@ dismiss_pager() {
 live_clock_cards() {
     adb_e shell dumpsys notification --noredact 2>/dev/null \
         | grep "pkg=$PKG user=UserHandle{0}" \
-        | grep -v "tag=ranker_group" \
+        | grep -vE "tag=ranker_group|tag=live_summary" \
         | grep -c "NotificationRecord" || true
 }
 

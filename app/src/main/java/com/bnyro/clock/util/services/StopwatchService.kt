@@ -27,6 +27,7 @@ import com.bnyro.clock.navigation.NotificationRouting
 import com.bnyro.clock.sync.SyncClock
 import com.bnyro.clock.ui.MainActivity
 import com.bnyro.clock.util.LiveActivities
+import com.bnyro.clock.util.LiveGroupSummary
 import com.bnyro.clock.util.LiveActivities.applyLiveChronometer
 import com.bnyro.clock.util.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
@@ -118,6 +119,7 @@ class StopwatchService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         isAlive = false
+        LiveGroupSummary.setStopwatchEntry(this, null, null)
         scope.cancel()
         notificationManager.cancel(NOTIFICATION_ID)
         unregisterReceiver(receiver)
@@ -138,6 +140,7 @@ class StopwatchService : Service() {
 
     private fun project(newRows: List<StopwatchEntity>) {
         rows = newRows
+        updateLiveSummary()
         if (rows.isEmpty()) {
             if (isForeground) {
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -149,6 +152,22 @@ class StopwatchService : Service() {
         }
         updateNotification()
         ensureForeground()
+    }
+
+    /**
+     * Push the current live-stopwatch target into the shared group summary (see
+     * [LiveGroupSummary]). Same selection the notification shows: the featured running
+     * row, falling back to the first row in list order.
+     */
+    private fun updateLiveSummary() {
+        val featured = LiveActivities.featuredStopwatch(rows)
+        val target = featured ?: rows.minWithOrNull(compareBy(StopwatchEntity::sortOrder, StopwatchEntity::id))
+        val title = target?.label?.takeIf { it.isNotBlank() } ?: getString(R.string.stopwatch)
+        LiveGroupSummary.setStopwatchEntry(
+            this,
+            target?.let { NotificationRouting.Target.Stopwatch(it.id) },
+            title
+        )
     }
 
     private fun ensureForeground() {
@@ -224,6 +243,7 @@ class StopwatchService : Service() {
                 .setContentTitle(getText(R.string.stopwatch))
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentIntent(contentIntent)
+                .setGroup(LiveGroupSummary.GROUP_KEY)
                 .setShowWhen(false)
                 .build()
         return singleNotification(row)
@@ -276,6 +296,7 @@ class StopwatchService : Service() {
         val builder = NotificationCompat.Builder(this, NotificationHelper.STOPWATCH_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(rowTapIntent(row))
+            .setGroup(LiveGroupSummary.GROUP_KEY)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .applyLiveChronometer(
                 title = title,

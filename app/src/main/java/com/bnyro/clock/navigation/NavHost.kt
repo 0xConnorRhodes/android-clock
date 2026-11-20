@@ -27,7 +27,7 @@ fun AppNavHost(
     initialTab: HomeRoutes,
     startDestination: String,
     modifier: Modifier = Modifier,
-    routedTarget: NotificationRouting.Target? = null
+    routedDelivery: NotificationRouting.Delivery = NotificationRouting.Delivery.NONE
 ) {
     val alarmModel: AlarmModel = viewModel()
     val timerModel: TimerModel = viewModel()
@@ -56,7 +56,7 @@ fun AppNavHost(
                 stopwatchModel = stopwatchModel,
                 initialTab = initialTab,
                 settingsModel = settingsModel,
-                routedTarget = routedTarget
+                routedDelivery = routedDelivery
             )
         }
         composable(NavRoutes.Settings.route,

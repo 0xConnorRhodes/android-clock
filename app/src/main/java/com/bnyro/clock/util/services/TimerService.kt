@@ -44,6 +44,7 @@ import com.bnyro.clock.telemetry.Telemetry
 import com.bnyro.clock.ui.MainActivity
 import com.bnyro.clock.util.AudioDeviceHelper
 import com.bnyro.clock.util.LiveActivities
+import com.bnyro.clock.util.LiveGroupSummary
 import com.bnyro.clock.util.LiveActivities.applyLiveChronometer
 import com.bnyro.clock.util.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
@@ -421,12 +422,14 @@ class TimerService : Service() {
             ?: featured
             ?: timerObjects.firstOrNull { !it.ringing }
             ?: timerObjects.firstOrNull()
+        updateLiveSummary()
         val (id, notification) = if (target != null) {
             target.id to getNotification(target, promote = target.id == featured?.id)
         } else {
             PLACEHOLDER_NOTIFICATION_ID to NotificationCompat.Builder(this, NotificationHelper.TIMER_CHANNEL)
                 .setContentTitle(getString(R.string.timer))
                 .setSmallIcon(R.drawable.ic_notification)
+                .setGroup(LiveGroupSummary.GROUP_KEY)
                 .setContentIntent(contentIntent)
                 .build()
         }
@@ -473,10 +476,28 @@ class TimerService : Service() {
      * requested as a Live Update so the status-bar chip follows the one with
      * the least time remaining.
      */
+    /**
+     * Push the current live-timer target into the shared group summary (see
+     * [LiveGroupSummary]). The featured timer wins: it is the promoted one, so a tap on
+     * the collapsed group card lands on it. Ringing timers keep their own routed
+     * finished notification; if nothing non-ringing exists the first timer is the target.
+     */
+    private fun updateLiveSummary() {
+        val featured = LiveActivities.featuredTimer(timerObjects)
+        val target = featured ?: timerObjects.firstOrNull()
+        val title = target?.label?.value?.takeIf { it.isNotBlank() } ?: getString(R.string.timer)
+        LiveGroupSummary.setTimerEntry(
+            this,
+            target?.let { NotificationRouting.Target.Timer(it.id) },
+            title
+        )
+    }
+
     private fun getNotification(timerObject: TimerObject, promote: Boolean = false) =
         NotificationCompat.Builder(this, NotificationHelper.TIMER_CHANNEL)
             .setContentIntent(timerTapIntent(timerObject))
             .setSmallIcon(R.drawable.ic_notification)
+            .setGroup(LiveGroupSummary.GROUP_KEY)
             .addAction(stopAction(timerObject)).addAction(pauseResumeAction(timerObject))
             .addAction(restarttimer(timerObject)).addAction(add5MinAction(timerObject))
             .apply {
@@ -675,6 +696,7 @@ class TimerService : Service() {
             if (obj.ringing) continue
             updateNotification(obj, promote = obj.id == featuredId)
         }
+        updateLiveSummary()
     }
 
     private fun updateNotification(timerObject: TimerObject, promote: Boolean? = null) {
@@ -704,6 +726,7 @@ class TimerService : Service() {
         notificationManager.cancel(timerObject.id)
         notificationManager.cancel(finishedNotificationId(timerObject))
         updateRingCheck()
+        updateLiveSummary()
 
         if (timerObjects.isEmpty()) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -759,6 +782,7 @@ class TimerService : Service() {
         val notification = NotificationCompat.Builder(this, notificationChannelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setSilent(true)
+            .setGroup(LiveGroupSummary.GROUP_KEY)
             .setContentTitle(
                 timerObject.label.value?.takeIf { it.isNotBlank() }?.let {
                     getString(R.string.finished_named_timer, it)
@@ -1018,6 +1042,7 @@ class TimerService : Service() {
 
     override fun onDestroy() {
         isAlive = false
+        LiveGroupSummary.setTimerEntry(this, null, null)
         Telemetry.event(
             "timer_service_destroy",
             mapOf(

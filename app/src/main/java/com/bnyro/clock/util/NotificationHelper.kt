@@ -20,6 +20,7 @@ object NotificationHelper {
     const val STOPWATCH_CHANNEL = "stopwatch_live"
     const val TIMER_CHANNEL = "timer_live"
     const val TIMER_FINISHED_CHANNEL = "timer_finished"
+    const val LIVE_SUMMARY_CHANNEL = "live_summary"
     const val ALARM_CHANNEL = "alarm"
     const val MISSED_ALARM_CHANNEL = "missed_alarm"
     const val SYNC_CHANNEL = "sync"
@@ -90,6 +91,14 @@ object NotificationHelper {
                 NotificationManagerCompat.IMPORTANCE_MAX
             )
                 .setName(context.getString(R.string.timer_finished))
+                .build(),
+            // App-owned live group summary (suppresses autogrouping so the collapsed
+            // "Clock" card fires a routed intent). MIN: silent, no status-bar icon.
+            NotificationChannelCompat.Builder(
+                LIVE_SUMMARY_CHANNEL,
+                NotificationManagerCompat.IMPORTANCE_MIN
+            )
+                .setName(context.getString(R.string.live_summary_channel))
                 .build(),
             NotificationChannelCompat.Builder(
                 ALARM_CHANNEL,

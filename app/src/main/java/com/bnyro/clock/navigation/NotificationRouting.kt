@@ -67,6 +67,27 @@ object NotificationRouting {
         return targetFor(intent)
     }
 
+    /**
+     * A delivery identified by its nonce plus the resolved target. UI effects must key on the
+     * WHOLE delivery: data-class-equal targets (the same timer tapped again after navigating
+     * away) must still re-fire the tab switch - only the nonce distinguishes deliveries.
+     */
+    data class Delivery(val nonce: Long, val target: Target?) {
+        companion object {
+            val NONE = Delivery(Long.MIN_VALUE, null)
+        }
+    }
+
+    fun consumeDelivery(intent: Intent?): Delivery {
+        val nonce = intent?.getLongExtra(EXTRA_DELIVERY_NONCE, Long.MIN_VALUE) ?: Long.MIN_VALUE
+        if (nonce == Long.MIN_VALUE) return Delivery.NONE
+        synchronized(this) {
+            if (nonce == lastDeliveredNonce) return Delivery(nonce, null)
+            lastDeliveredNonce = nonce
+        }
+        return Delivery(nonce, targetFor(intent))
+    }
+
     /** Content intent for a timer notification (running / finished / missed). */
     fun timerTapIntent(context: Context, timerId: Int): Intent = baseTapIntent(context)
         .setAction(SHOW_TIMER_ACTION)

@@ -45,7 +45,7 @@ fun HomeNavContainer(
     stopwatchModel: StopwatchModel,
     alarmModel: AlarmModel,
     settingsModel: SettingsModel,
-    routedTarget: NotificationRouting.Target? = null
+    routedDelivery: NotificationRouting.Delivery = NotificationRouting.Delivery.NONE
 ) {
     val orientation = LocalConfiguration.current.orientation
     val coroutineScope = rememberCoroutineScope()
@@ -65,16 +65,18 @@ fun HomeNavContainer(
     ) { filteredRoutes.size }
 
     // notification-tap routing (warm start): the cold start lands on the tab via initialTab,
-    // this moves an already-running pager to the routed tab
-    LaunchedEffect(routedTarget) {
-        val route = when (routedTarget) {
+    // this moves an already-running pager to the routed tab. Keyed on the whole delivery:
+    // the nonce differs per tap, so an EQUAL target (same item tapped again) re-fires too.
+    LaunchedEffect(routedDelivery) {
+        when (val target = routedDelivery.target) {
             is NotificationRouting.Target.Timer -> HomeRoutes.Timer
             is NotificationRouting.Target.Stopwatch -> HomeRoutes.Stopwatch
             null -> return@LaunchedEffect
-        }
-        val index = filteredRoutes.indexOfFirst { it.route == route.route }
-        if (index != -1 && pagerState.currentPage != index) {
-            pagerState.animateScrollToPage(index)
+        }.also { route ->
+            val index = filteredRoutes.indexOfFirst { it.route == route.route }
+            if (index != -1 && pagerState.currentPage != index) {
+                pagerState.animateScrollToPage(index)
+            }
         }
     }
 
@@ -148,7 +150,8 @@ fun HomeNavContainer(
                                 timerModel = timerModel,
                                 settingsModel = settingsModel,
                                 focusTimerId =
-                                    (routedTarget as? NotificationRouting.Target.Timer)?.id
+                                    (routedDelivery.target as? NotificationRouting.Target.Timer)?.id,
+                                focusNonce = routedDelivery.nonce
                             )
                         }
 
@@ -157,7 +160,8 @@ fun HomeNavContainer(
                                 onClickSettings = { onNavigate(NavRoutes.Settings.route) },
                                 stopwatchModel = stopwatchModel,
                                 focusStopwatchId =
-                                    (routedTarget as? NotificationRouting.Target.Stopwatch)?.id
+                                    (routedDelivery.target as? NotificationRouting.Target.Stopwatch)?.id,
+                                focusNonce = routedDelivery.nonce
                             )
                         }
                     }

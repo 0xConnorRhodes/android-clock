@@ -117,7 +117,8 @@ const val StopwatchRingGlowTag = "stopwatch_ring_glow"
 fun StopwatchScreen(
     onClickSettings: () -> Unit,
     stopwatchModel: StopwatchModel,
-    focusStopwatchId: String? = null
+    focusStopwatchId: String? = null,
+    focusNonce: Long = 0L
 ) {
     val context = LocalContext.current
     val rows by stopwatchModel.rows.collectAsState()
@@ -134,6 +135,7 @@ fun StopwatchScreen(
         now = now,
         onClickSettings = onClickSettings,
         focusStopwatchId = focusStopwatchId,
+        focusNonce = focusNonce,
         onStartDefault = { stopwatchModel.start(context, null, StopwatchEntity.ID) },
         onPauseResumeDefault = { stopwatchModel.pauseResume(context, StopwatchEntity.ID) },
         onLapDefault = { stopwatchModel.lap(context, StopwatchEntity.ID) },
@@ -170,7 +172,8 @@ fun StopwatchScreenContent(
     onPauseResume: (String) -> Unit,
     onStop: (String) -> Unit,
     onReorder: (List<String>) -> Unit = {},
-    focusStopwatchId: String? = null
+    focusStopwatchId: String? = null,
+    focusNonce: Long = 0L
 ) {
     if (ringMode(rows)) {
         // ring UI shows the single legacy stopwatch full-screen - landing on the tab is the
@@ -195,7 +198,8 @@ fun StopwatchScreenContent(
             onPauseResume = onPauseResume,
             onStop = onStop,
             onReorder = onReorder,
-            focusStopwatchId = focusStopwatchId
+            focusStopwatchId = focusStopwatchId,
+            focusNonce = focusNonce
         )
     }
 }
@@ -435,7 +439,8 @@ private fun StopwatchListUi(
     onPauseResume: (String) -> Unit,
     onStop: (String) -> Unit,
     onReorder: (List<String>) -> Unit,
-    focusStopwatchId: String? = null
+    focusStopwatchId: String? = null,
+    focusNonce: Long = 0L
 ) {
     var showNewDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -447,7 +452,7 @@ private fun StopwatchListUi(
 
     // notification-tap routing: scroll the routed stopwatch into view and flash a highlight
     var highlightedStopwatchId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(focusStopwatchId, rows) {
+    LaunchedEffect(focusStopwatchId, focusNonce, rows) {
         val id = focusStopwatchId ?: return@LaunchedEffect
         val index = rows.indexOfFirst { it.id == id }
         if (index >= 0) {

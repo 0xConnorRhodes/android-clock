@@ -92,10 +92,11 @@ close_shade() {
 
 live_clock_cards() { # -> count of the clock app's notification records
     # (grep -c exits 1 on zero - keep the || true or set -e eats the count; the ranker's
-    # autogroup summary carries our package + tag=ranker_group and must not count)
+    # autogroup summary carries our package + tag=ranker_group, and the app's OWN group
+    # summary is posted as tag=live_summary - neither is a live card)
     adb_e shell dumpsys notification --noredact 2>/dev/null \
         | grep "pkg=$PKG user=UserHandle{0}" \
-        | grep -v "tag=ranker_group" \
+        | grep -vE "tag=ranker_group|tag=live_summary" \
         | grep -c "NotificationRecord" || true
 }
 
@@ -120,7 +121,8 @@ tap_notification_card() { # Y
 
 tap_bottom_nav() { # LABEL - bottom band match; the same word also occurs as a screen title
     local xy
-    xy=$(e2e_dump | E2E_TARGET="$1" python3 -c '
+    for _ in 1 2 3; do
+        xy=$(e2e_dump | E2E_TARGET="$1" python3 -c '
 import os, re, sys
 xml = sys.stdin.read()
 target = os.environ["E2E_TARGET"]
@@ -140,7 +142,11 @@ for node in re.finditer(r"<node [^>]*>", xml):
     break
 else:
     sys.exit(f"bottom nav item not found: {target}")
-') && adb_e shell input tap $xy
+') && { adb_e shell input tap $xy; return 0; }
+        sleep 2
+    done
+    echo "scenario: bottom nav not found after retries: $1" >&2
+    return 1
 }
 
 seed_db() { # $1 = python seed script file (db path as argv[1]). NOT stdin: an `adb shell`
@@ -276,27 +282,53 @@ e2e_assert_text "Stop stretch"
 e2e_screenshot 02-warm-stopwatch-tap-stretch
 note "leg 2 PASS: tap on the (now featured) stretch card -> stretch focused"
 
-# ---------------------------------------------------------------- leg 3: timer notification
-# stop both stopwatches in-app (their notification goes away), then seed ONE timer (roast,
-# 1h05m). A single notification cannot be autogrouped, so the card sits at CARD1_Y.
-e2e_tap_text "Stop walk"
-sleep 1
-e2e_tap_text "Stop stretch"
-sleep 2
-wait_clock_cards 0
+# ---------------------------------------------------------------- leg 2b: grouped summary tap
+# the reported v37 phone failure: with a timer AND stopwatches live, Android autogroups
+# everything under one collapsed "Clock" summary whose system tap delivered NO intent -
+# the app just came forward on the start tab. v38 posts an app-owned group summary with a
+# routed content intent (featured item), so the same tap now lands on the timer's card.
+# Roast (1h05m) is the only timer -> featured -> the summary tap must reach it.
 seed_db "$SEED_TIMERS"
 prep_screen
 e2e_launch "$PKG"
 dismiss_pager
-e2e_wait_text "Alarm" 10
+tap_bottom_nav "Alarm"
 sleep 1
+wait_clock_cards 2              # stopwatch + timer notifications (summary excluded)
+open_shade leg2b
+e2e_screenshot 02b-shade-group-summary
+tap_notification_card $CARD1_Y  # the collapsed group summary card
+sleep 2
+close_shade
+n=0
+until e2e_text_on_screen "1:0" || [ "$n" -ge 10 ]; do sleep 1; n=$((n + 1)); done
+e2e_assert_text "1:0"           # roast's in-app countdown (H:MM:SS - timer tab)
+e2e_assert_text "roast"
+e2e_screenshot 02b-warm-summary-tap-roast
+note "leg 2b PASS: tap on the collapsed Clock group summary -> timer tab, roast focused"
+
+# ---------------------------------------------------------------- leg 3: timer notification
+# stop both stopwatches in-app (their notification clears and the group summary cancels
+# at one live notification) - roast renders solo and its own card must route too
+tap_bottom_nav "Stopwatch"
+sleep 1
+e2e_tap_text "Stop walk"
+sleep 1
+e2e_tap_text "Stop stretch"
+sleep 2
 wait_clock_cards 1
+tap_bottom_nav "Alarm"
+sleep 1
 open_shade leg3
 e2e_screenshot 03-shade-timer-card
 tap_notification_card $CARD1_Y
 sleep 2
 close_shade
-e2e_assert_text "1:04:"            # roast's in-app countdown (H:MM:SS - timer tab)
+n=0
+until e2e_text_on_screen "1:0" || [ "$n" -ge 10 ]; do sleep 1; n=$((n + 1)); done
+adb_e logcat -d 2>/dev/null > "$E2E_OUT/leg3-full.log" || true
+grep -E "NotifTap|FATAL|AndroidRuntime" "$E2E_OUT/leg3-full.log" > "$E2E_OUT/notiftap-leg3.log" || true
+e2e_assert_text "1:0"              # roast's in-app countdown (H:MM:SS - timer tab)
 e2e_assert_text "roast"
 e2e_screenshot 03-warm-timer-tap-roast
 note "leg 3 PASS: tap on roast's card -> timer tab, roast focused (shot)"

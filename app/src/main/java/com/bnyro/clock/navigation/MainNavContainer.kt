@@ -11,7 +11,7 @@ import com.bnyro.clock.presentation.screens.settings.model.SettingsModel
 fun MainNavContainer(
     settingsModel: SettingsModel, initialTab: HomeRoutes,
     startDestination: String,
-    routedTarget: NotificationRouting.Target? = null
+    routedDelivery: NotificationRouting.Delivery = NotificationRouting.Delivery.NONE
 ) {
     val navController = rememberNavController()
     AppNavHost(
@@ -19,7 +19,7 @@ fun MainNavContainer(
         settingsModel,
         initialTab = initialTab,
         startDestination = startDestination,
-        routedTarget = routedTarget,
+        routedDelivery = routedDelivery,
         modifier = Modifier.fillMaxSize()
     )
 }

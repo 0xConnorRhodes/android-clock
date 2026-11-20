@@ -306,6 +306,7 @@
     <string name="sync">Sync</string>
     <string name="sync_channel">Sync</string>
     <string name="remote_commands_channel">Remote commands</string>
+    <string name="live_summary_channel">Live timers and stopwatches</string>
     <string name="remote_command_failed">Clock command failed</string>
     <string name="sync_status">Sync status</string>
     <string name="sync_never">Never synced</string>

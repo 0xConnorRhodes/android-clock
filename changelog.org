@@ -1,5 +1,42 @@
 #+title: clock changelog
 
+* clock: notification tap works with stopwatches running too (autogroup summary routed) - v38
+<2026-11-20 Thu>
+
+v37's routing never fired on the phone when stopwatches were also running:
+with two or more live notifications Android AUTO-GROUPS them under one
+collapsed "Clock" summary card, and that system-built summary has no
+content intent - tapping it just brings the task forward, so MainActivity
+resumed on the Alarm start tab with no routing at all (AVD e2e missed it:
+every leg had at most one live notification, so no group ever formed).
+Reproduced on an API 36 AVD with timer + two stopwatches; logcat showed no
+onNewIntent for the summary tap.
+
+Fix: the app now owns the live group. All timer/stopwatch notifications
+join the `com.bnyro.clock.live` group and, when two or more are live,
+TimerService/StopwatchService post a silent IMPORTANCE_MIN group summary
+(util/LiveGroupSummary.kt) whose content intent routes to the featured
+item - the soonest running timer, else the first running stopwatch. An
+app summary suppresses autogrouping, so the collapsed "Clock" card tap
+now fires a routed intent; expanded children keep their own routed
+intents; a solo live notification posts no summary and renders (and
+promotes) standalone exactly as before. Expanded children show the
+collapsed summary's text as the featured item's label.
+
+Second fix found by the new e2e leg: tapping the same timer's notification
+twice (navigating away in between) did nothing the second time - the
+routing state was keyed by data-class equality, and an equal target (same
+timer id) skipped the tab-switch effect. Deliveries are now keyed by their
+nonce (NotificationRouting.Delivery), so every tap re-fires the tab
+switch, scroll, and highlight.
+
+E2E: notification-tap-navigation leg 2b reproduces the phone conditions
+(stopwatches + timer live, warm start on the Alarm tab, tap the collapsed
+group summary) and asserts the timer tab landing; leg 3 covers the repeat
+delivery. Fold scenario re-run green on both postures; live-updates and
+stopwatch-multi regressions green. LiveGroupSummaryTest covers the
+summary post/suppress/cancel rules and the timer-over-stopwatch priority.
+
 * clock: notification tap opens the specific timer or stopwatch - v37
 <2026-11-19 Wed>
 

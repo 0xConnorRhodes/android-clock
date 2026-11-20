@@ -45,10 +45,11 @@ class MainActivity : ComponentActivity() {
     private var initialTab: HomeRoutes = HomeRoutes.Alarm
 
     /**
-     * Notification-tap destination, consumed once per delivery (cold start here, warm start in
-     * [onNewIntent]). Recompose-driven: updating it from onNewIntent reroutes the live UI.
+     * Notification-tap destination, consumed once per delivery (cold start in onCreate, warm
+     * start in [onNewIntent]). The nonce keys the UI effects: an EQUAL target (the same timer
+     * tapped again after navigating away) must still re-fire the tab switch.
      */
-    private var routedTarget by mutableStateOf<NotificationRouting.Target?>(null)
+    private var routedDelivery by mutableStateOf(NotificationRouting.Delivery.NONE)
 
     lateinit var stopwatchService: StopwatchService
 
@@ -114,7 +115,7 @@ class MainActivity : ComponentActivity() {
                 ) == it.route
             }
         }
-        routedTarget = NotificationRouting.consume(intent)
+        routedDelivery = NotificationRouting.consumeDelivery(intent)
         enableEdgeToEdge()
         setContent {
             val settingsModel: SettingsModel = viewModel()
@@ -142,7 +143,7 @@ class MainActivity : ComponentActivity() {
                     getInitialTimer()?.let {
                         TimerReceiverDialog(it)
                     }
-                    MainNavContainer(settingsModel, initialTab, startDestination, routedTarget)
+                    MainNavContainer(settingsModel, initialTab, startDestination, routedDelivery)
                 }
             }
         }
@@ -151,9 +152,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // notification taps carry CLEAR_TOP|SINGLE_TOP: the live instance gets them here and
-        // routedTarget drives the tab switch + item scroll through recomposition
+        // routedDelivery drives the tab switch + item scroll through recomposition
+        android.util.Log.d("NotifTap", "onNewIntent action=${intent.action} nonce=${intent.getLongExtra(NotificationRouting.EXTRA_DELIVERY_NONCE, Long.MIN_VALUE)} timerId=${intent.getIntExtra(NotificationRouting.EXTRA_TARGET_TIMER_ID, Int.MIN_VALUE)} swId=${intent.getStringExtra(NotificationRouting.EXTRA_TARGET_STOPWATCH_ID)}")
         setIntent(intent)
-        routedTarget = NotificationRouting.consume(intent)
+        routedDelivery = NotificationRouting.consumeDelivery(intent)
+            .also { android.util.Log.d("NotifTap", "consume -> ${it.target} nonce=${it.nonce}") }
     }
 
     override fun onStart() {

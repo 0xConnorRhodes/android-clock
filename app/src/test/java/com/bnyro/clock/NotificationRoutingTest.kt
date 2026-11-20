@@ -9,6 +9,7 @@ import com.bnyro.clock.navigation.NotificationRouting.Target
 import com.bnyro.clock.ui.MainActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -72,17 +73,27 @@ class NotificationRoutingTest {
     @Test
     fun `delivery is consumed exactly once per nonce`() {
         val intent = routedIntent(timerId = 42)
-        assertEquals(Target.Timer(42), NotificationRouting.consume(intent))
+        val first = NotificationRouting.consumeDelivery(intent)
+        assertEquals(Target.Timer(42), first.target)
+        assertTrue(first.nonce != Long.MIN_VALUE)
+        val repeat = NotificationRouting.consumeDelivery(intent)
         assertNull(
             "same intent re-delivered (activity recreation) must not re-route",
-            NotificationRouting.consume(intent)
+            repeat.target
         )
+        assertEquals(first.nonce, repeat.nonce)
         // a new notification build carries a fresh nonce and routes again
-        assertEquals(Target.Timer(42), NotificationRouting.consume(routedIntent(timerId = 42)))
+        assertEquals(
+            Target.Timer(42),
+            NotificationRouting.consumeDelivery(routedIntent(timerId = 42)).target
+        )
     }
 
     @Test
     fun `consume ignores intents without a nonce`() {
-        assertNull(NotificationRouting.consume(Intent(NotificationRouting.SHOW_TIMER_ACTION)))
+        assertEquals(
+            NotificationRouting.Delivery.NONE,
+            NotificationRouting.consumeDelivery(Intent(NotificationRouting.SHOW_TIMER_ACTION))
+        )
     }
 }
