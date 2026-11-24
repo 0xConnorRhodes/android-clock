@@ -268,6 +268,18 @@ wait_players() { # NAME EXACT TIMEOUT_S - exactly N started USAGE_ALARM players
 }
 
 note "part 4: 20s timer rings on the speaker, exactly ONE player, no BT copy"
+
+# the started USAGE_ALARM player must be routed to the builtin speaker
+# (dumpsys audio reports the routed device type as deviceId:N; 2 =
+# TYPE_BUILTIN_SPEAKER)
+assert_speaker_routed() { # DUMPFILE LABEL
+    grep 'USAGE_ALARM' "$1" | grep 'state:started' | grep -qE 'deviceId:2( |$)' || {
+        note "FAIL: $2 not routed to the builtin speaker (deviceId:2)"
+        grep -m1 'state:started.*USAGE_ALARM' "$1"
+        return 1
+    }
+}
+
 logcat_clear
 prep_screen
 e2e_launch "$PKG"
@@ -282,11 +294,7 @@ adb_e shell input keyevent KEYCODE_HOME
 sleep 1
 sleep 30
 wait_players 04-timer-ring 1 20 || exit 1
-grep -A2 'USAGE_ALARM' "$E2E_OUT/04-timer-ring.txt" | grep -q 'TYPE_BUILTIN_SPEAKER' || {
-    note "FAIL: timer ring not routed to the builtin speaker"
-    grep -m3 'USAGE_ALARM' "$E2E_OUT/04-timer-ring.txt"
-    exit 1
-}
+assert_speaker_routed "$E2E_OUT/04-timer-ring.txt" "timer ring" || exit 1
 adb_e logcat -d | grep -q "ClockRinger.*no bluetooth output device connected" || {
     note "FAIL: no ClockRinger speaker-only fallback log"
     adb_e logcat -d | grep ClockRinger | head -5
@@ -359,11 +367,7 @@ adb_e shell input keyevent KEYCODE_HOME
 sleep 1
 # app open re-arms the seeded alarm; ring starts ~100 s in
 wait_players 05-alarm-ring 1 180 || exit 1
-grep -A2 'USAGE_ALARM' "$E2E_OUT/05-alarm-ring.txt" | grep -q 'TYPE_BUILTIN_SPEAKER' || {
-    note "FAIL: alarm ring not routed to the builtin speaker"
-    grep -m3 'USAGE_ALARM' "$E2E_OUT/05-alarm-ring.txt"
-    exit 1
-}
+assert_speaker_routed "$E2E_OUT/05-alarm-ring.txt" "alarm ring" || exit 1
 note "alarm ring: one player on the speaker"
 e2e_screenshot 05-alarm-ringing
 
