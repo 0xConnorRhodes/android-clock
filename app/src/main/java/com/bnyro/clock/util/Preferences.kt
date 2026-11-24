@@ -23,6 +23,9 @@ object Preferences {
     const val startTabKey = "startTab"
     const val volumeButtonActionKey = "volumeButtonAction"
     const val preAlarmLeadMinutesKey = "preAlarmLeadMinutes"
+
+    /** Volume % of the timer/alarm copy played to a connected Bluetooth headset. */
+    const val bluetoothVolumeKey = "bluetoothVolume"
     const val presetsMigratedKey = "persistentTimersMigratedToRoom"
     const val pushEndpointRegisteredKey = "syncPushEndpointRegistered"
 

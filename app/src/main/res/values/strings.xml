@@ -113,6 +113,9 @@
     <string name="snooze">Snooze</string>
     <string name="dismiss">Dismiss</string>
     <string name="volume_buttons_during_alarm">Volume buttons</string>
+    <string name="bluetooth_volume">Bluetooth volume</string>
+    <string name="bluetooth_volume_summary">Volume of alarms and timers played on a connected Bluetooth headset. The phone speaker always rings at full volume.</string>
+    <string name="bluetooth_volume_slider_desc">Bluetooth volume slider</string>
     <string name="control_volume">Volume</string>
     <string name="do_nothing">Nothing</string>
     <string name="same_time">Same time</string>
