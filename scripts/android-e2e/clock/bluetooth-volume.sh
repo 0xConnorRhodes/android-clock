@@ -165,7 +165,7 @@ scroll_slider_on_screen() {
 # persisted pref int by key from clock_you.xml (root; device-protected storage)
 pref_int() { # KEY -> int or ""
     adb_e shell "cat /data/user_de/0/$PKG/shared_prefs/clock_you.xml" 2>/dev/null | tr -d '\r' \
-        | grep -oE "name=\"$1\" value=\"-?[0-9]+\"" | grep -oE 'value="-?[0-9]+"' | grep -oE '-?[0-9]+' | head -1
+        | grep -oE "name=\"$1\" value=\"[0-9]+\"" | grep -oE 'value="[0-9]+"' | grep -oE '[0-9]+' | head -1
 }
 
 wait_pref_int() { # KEY EXPECTED TIMEOUT_S
