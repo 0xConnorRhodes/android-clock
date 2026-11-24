@@ -10,6 +10,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.bnyro.clock.R
 import com.bnyro.clock.presentation.components.ClickableIcon
 import androidx.compose.material3.FabPosition
 import androidx.compose.ui.Modifier
@@ -30,7 +32,11 @@ fun TopBarScaffold(
         topBar = {
             TopAppBar(title = { Text(title) }, actions = {
                 actions()
-                ClickableIcon(imageVector = Icons.Default.Settings) {
+                // labelled so screen readers and e2e dumps can find the gear
+                ClickableIcon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = stringResource(R.string.settings)
+                ) {
                     onClickSettings()
                 }
             })

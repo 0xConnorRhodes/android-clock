@@ -1,5 +1,50 @@
 #+title: clock changelog
 
+* clock: alarms/timers ring out of the speaker AND a Bluetooth headset at once, one slider for the headset copy - v39
+<2026-11-23 Sun>
+
+Deliberate reversal of the 2026-10 fork rule "clock audio only ever leaves
+the phone speaker": alarms and timers now play out of the built-in speaker
+at full system alarm volume (unchanged), and when a Bluetooth A2DP / LE
+audio device is connected a SECOND player plays the same sound into that
+headset at a separate, quiet gain so Connor can hear the ring across the
+room without the headset blasting his ears. One new "Bluetooth volume"
+slider (Settings → Alarm, default 20%) controls the headset copy only;
+there is NO speaker volume setting. Wired/USB headsets stay out of scope,
+and TYPE_BLUETOOTH_SCO (telephony profile) is excluded everywhere.
+
+How: a MediaPlayer cannot output to two devices and Android's combined
+multi-device routing is a privileged API, so the ring is played twice -
+the service's existing speaker player (AudioDeviceHelper guard, gain 1.0)
+plus util/BluetoothRinger.kt, a second MediaPlayer with the same URI,
+looping and USAGE_ALARM/SONIFICATION attributes pinned to the headset via
+setPreferredDevice. Speaker and headset sit on different AudioFlinger
+output threads so both sound at once; the headset copy is expected to lag
+~150-300 ms (accepted, uncompensated).
+
+Because setPreferredDevice is only a request, BluetoothRinger verifies the
+actual route (getRoutedDevice + OnRoutingChangedListener) while ringing
+and drops the copy when it is mis-routed to a non-Bluetooth device, stuck
+on the wrong headset, on the SAME device as the speaker copy (two copies
+into one device double the volume), or when the headset disconnects
+mid-ring - the speaker copy always keeps ringing. Every state change logs
+under the "ClockRinger" tag (intended type, routed type + name, gain) so
+the real-device dual-output test can be verified over ADB.
+
+Every stop path (dismiss, snooze, notification Stop, timer restart, the
+30 s ring watchdog rebuild, sync-driven stops) releases the headset copy.
+Ringtone picker previews stay speaker-only.
+
+Also: the top-bar settings gear is now content-described ("Settings") for
+screen readers and e2e; new SliderPref settings component; e2e scenario
+bluetooth-volume.sh (slider render/set/persist in both fold postures with
+status-bar checks; timer and alarm each ring with exactly ONE active
+USAGE_ALARM player on the builtin speaker and ClockRinger's speaker-only
+fallback logged when no Bluetooth is connected). BluetoothRoutingTest
+covers headset-type selection (SCO rejected) and percent-to-gain mapping.
+The dual-output leg itself needs a real headset - verified separately on
+the Pixel 8a over ADB from the ClockRinger logs.
+
 * clock: notification tap works with stopwatches running too (autogroup summary routed) - v38
 <2026-11-20 Thu>
 

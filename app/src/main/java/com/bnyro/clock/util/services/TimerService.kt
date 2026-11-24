@@ -43,6 +43,7 @@ import com.bnyro.clock.sync.SyncClock
 import com.bnyro.clock.telemetry.Telemetry
 import com.bnyro.clock.ui.MainActivity
 import com.bnyro.clock.util.AudioDeviceHelper
+import com.bnyro.clock.util.BluetoothRinger
 import com.bnyro.clock.util.LiveActivities
 import com.bnyro.clock.util.LiveGroupSummary
 import com.bnyro.clock.util.LiveActivities.applyLiveChronometer
@@ -71,6 +72,9 @@ class TimerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var mediaPlayer: MediaPlayer? = null
+
+    /** Quiet Bluetooth headset copy of the ring (a second, gain-controlled player). */
+    private var bluetoothRinger: BluetoothRinger? = null
     private var isPlaying = false
     private var isForeground = false
     private val vibrator: Vibrator by lazy {
@@ -170,9 +174,11 @@ class TimerService : Service() {
         val primary = timerObject.ringtone ?: fallback
 
         ringAudioFailed = false
+        var ringUri = primary
         mediaPlayer = tryPlay(primary)
         if (mediaPlayer == null && primary != fallback) {
             // a ringtone URI synced from another device may not resolve here
+            ringUri = fallback
             mediaPlayer = tryPlay(fallback)
         }
 
@@ -193,6 +199,9 @@ class TimerService : Service() {
         } else {
             playFailCounts.remove(timerObject.id)
             isPlaying = true
+            // dual output: a second, quiet copy of the same sound into a
+            // connected Bluetooth headset (no-op without one)
+            startBluetoothCopy(ringUri)
         }
 
         if (timerObject.vibrate) {
@@ -270,7 +279,18 @@ class TimerService : Service() {
         ringFocusRequest = null
     }
 
+    /** Start the quiet Bluetooth copy (see [BluetoothRinger]); speaker-only when none connected. */
+    private fun startBluetoothCopy(uri: Uri) {
+        bluetoothRinger = BluetoothRinger(this, "timer").also {
+            it.start(uri, BluetoothRinger.gainFromPrefs(this)) {
+                runCatching { mediaPlayer?.routedDevice }.getOrNull()
+            }
+        }
+    }
+
     private fun stopAudio() {
+        bluetoothRinger?.stop()
+        bluetoothRinger = null
         mediaPlayer?.let { player ->
             runCatching { player.stop() }
             runCatching { player.release() }

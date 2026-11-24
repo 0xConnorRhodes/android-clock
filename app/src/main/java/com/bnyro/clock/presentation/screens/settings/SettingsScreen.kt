@@ -55,12 +55,14 @@ import com.bnyro.clock.presentation.screens.settings.components.ButtonGroupPref
 import com.bnyro.clock.presentation.screens.settings.components.ColorPref
 import com.bnyro.clock.presentation.screens.settings.components.IconPreference
 import com.bnyro.clock.presentation.screens.settings.components.SettingsCategory
+import com.bnyro.clock.presentation.screens.settings.components.SliderPref
 import com.bnyro.clock.presentation.screens.settings.components.SwitchPref
 import com.bnyro.clock.presentation.screens.settings.model.SettingsModel
 import com.bnyro.clock.presentation.screens.timer.model.TimerModel
 import com.bnyro.clock.sync.SyncState
 import com.bnyro.clock.sync.SyncWorker
 import com.bnyro.clock.util.AlarmHelper
+import com.bnyro.clock.util.BluetoothRinger
 import com.bnyro.clock.util.Preferences
 import com.bnyro.clock.util.services.AlarmService
 
@@ -277,6 +279,17 @@ fun SettingsScreen(
             ) {
                 showLeadDialog = true
             }
+
+            // one slider for the Bluetooth headset copy of alarms AND timers;
+            // the speaker copy always plays at full system alarm volume
+            SliderPref(
+                prefKey = Preferences.bluetoothVolumeKey,
+                title = stringResource(R.string.bluetooth_volume),
+                summary = stringResource(R.string.bluetooth_volume_summary),
+                defaultValue = BluetoothRinger.DEFAULT_BLUETOOTH_VOLUME_PERCENT,
+                valueRange = 0..100,
+                sliderDescription = stringResource(R.string.bluetooth_volume_slider_desc)
+            )
 
             HorizontalDivider(
                 modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
