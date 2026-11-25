@@ -1,5 +1,41 @@
 #+title: clock changelog
 
+* clock: Bluetooth copy decodes through ContentResolver + MediaDataSource; settings ringtone aliases resolved - v42
+<2026-11-24 Mon>
+
+The v41 AudioTrack copy never reached the routing question: it died at
+decode time on the DEFAULT alarm sound, both at ring start and on the 30 s
+watchdog rebuild. `content://settings/system/alarm_alert` is a
+Settings-provider alias - MediaExtractor's setDataSource(context, uri)
+throws "Failed to instantiate extractor" on it.
+
+Two distinct access rules surfaced while fixing this:
+
+1. Settings aliases refuse app-side stream access outright:
+   ContentResolver.openInputStream on the alias throws "Direct file access
+   no longer supported; ringtone playback is available through
+   android.media.Ringtone" (the speaker MediaPlayer only plays the alias
+   because its fallback hands the raw URI to the system media server). The
+   decoder now resolves settings aliases through
+   RingtoneManager.getActualDefaultRingtoneUri to the canonical media URI
+   they point at.
+2. Scoped storage denies media-store audio rows that are not ringtones -
+   the canonical ringtone URIs the picker/RingtoneManager produces
+   (content://media/...?title=...&canonical=1) ARE readable and decode
+   fine; an arbitrary media row does not. This is verified behaviour, not
+   an app bug.
+
+The source is now read through ContentResolver.openInputStream into a
+bounded byte array (32 MB cap) and fed to MediaExtractor as a
+MediaDataSource, which handles the resolved media URIs, document-provider
+URIs and file:// URIs alike. Decode success logs the source scheme; probe
+failures log the full exception. The AVD scenario grew a decode-probe leg
+(e2e-build-gated receiver, root broadcasts) that verifies the three real
+URI shapes: the alarm alias, the notification alias, and the canonical
+media-store URI behind the alarm setting - all three decode (365 KB /
+165 KB / 365 KB PCM in <100 ms each). Guard, AudioTrack playback, slider,
+speaker side, and tests unchanged; full scenario ALL PASS.
+
 * clock: Bluetooth copy moved to AudioTrack - MediaPlayer pin accepted but never honoured on the Pixel 8a - v41
 <2026-11-24 Mon>
 
