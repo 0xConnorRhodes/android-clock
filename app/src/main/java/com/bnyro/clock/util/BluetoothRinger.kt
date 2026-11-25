@@ -2,40 +2,59 @@ package com.bnyro.clock.util
 
 import android.content.Context
 import android.media.AudioDeviceInfo
+import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRouting
-import android.media.MediaPlayer
+import android.media.AudioTrack
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import com.bnyro.clock.telemetry.Telemetry
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The Bluetooth headset copy of a ringing alarm/timer.
+ * The Bluetooth headset copy of a ringing alarm/timer, played by an
+ * AudioTrack.
  *
- * A single MediaPlayer cannot output to two devices, and Android's combined
- * multi-device routing is a privileged API. So the ring is played TWICE: the
- * service's own player stays pinned to the built-in speaker at full system
- * alarm volume (AudioDeviceHelper), and this class plays a second, identical
- * player into a connected Bluetooth A2DP/LE audio device at a separate gain
- * from the "Bluetooth volume" slider (Preferences.bluetoothVolumeKey).
- * Speaker and Bluetooth live on different AudioFlinger output threads, so
- * both can sound at once. Both players carry USAGE_ALARM attributes and the
- * same URI/looping.
+ * WHY AUDIOTRACK (v41): a single MediaPlayer cannot output to two devices,
+ * and on the Pixel 8a + Jabra Evolve2 75 (Android 16) MediaPlayer's
+ * setPreferredDevice for a second USAGE_ALARM player was ACCEPTED (boolean
+ * true, readback showed the headset) but audio policy never honoured it -
+ * getRoutedDevice reported the built-in speaker for the whole 6 s confirm
+ * window, at every routing event (v39 dropped too early and was disproven
+ * by v40's muted 6 s window; the route never engaged). AudioTrack routing
+ * is per-track in AudioFlinger and is the remaining public routing surface.
  *
- * setPreferredDevice is only a request, so a guard verifies the ACTUAL route
- * while playing (getRoutedDevice + OnRoutingChangedListener) in two phases:
+ * So the ring is played TWICE: the service's own MediaPlayer stays pinned
+ * to the built-in speaker at full system alarm volume (AudioDeviceHelper),
+ * and this class plays the same sound into a connected Bluetooth A2DP/LE
+ * audio device at a separate gain from the "Bluetooth volume" slider
+ * (Preferences.bluetoothVolumeKey). Speaker and Bluetooth live on different
+ * AudioFlinger output threads, so both can sound at once. The AudioTrack
+ * carries USAGE_ALARM / CONTENT_TYPE_SONIFICATION like the speaker copy.
+ * Arbitrary ringtone URIs are decoded to PCM once (MediaExtractor +
+ * MediaCodec) and looped from a static AudioTrack buffer.
+ *
+ * setPreferredDevice is only a request, so a guard verifies the ACTUAL
+ * route while playing (getRoutedDevice + OnRoutingChangedListener -
+ * AudioTrack implements AudioRouting) in two phases:
  *
  * - CONFIRM phase: the copy starts MUTED and waits (re-pinning) for the
- *   platform to actually route it to the headset. Opening a Bluetooth
- *   output stream takes seconds - on the Pixel 8a + Jabra Evolve2 75, v39
- *   dropped the copy at 0.3 s / 1.0 s because getRoutedDevice still
- *   reported the speaker while the A2DP output was still opening. The copy
- *   is inaudible the whole wait (gain 0), so "never two AUDIBLE copies into
- *   one device" holds even while it briefly sits on the speaker device.
- *   If the route has not engaged after CONFIRM_GRACE_MS the copy is dropped.
+ *   platform to actually route it to the headset. While unconfirmed the
+ *   player would otherwise sit on the speaker device on top of the
+ *   full-volume speaker copy; gain 0 keeps "never two AUDIBLE copies into
+ *   one device" true for the whole wait. If the route has not engaged
+ *   after CONFIRM_GRACE_MS the copy is dropped.
  * - STEADY phase (route confirmed, copy unmuted at the slider gain): a
  *   reroute away from the headset mutes FIRST, then re-pins; the copy
  *   recovers (unmutes) if the route returns within RECONFIRM_GRACE_MS, and
@@ -47,7 +66,9 @@ import com.bnyro.clock.telemetry.Telemetry
  * All state changes log under the "ClockRinger" tag with elapsed
  * timestamps: intended device type, actual routed device (type + name),
  * gain, setPreferredDevice boolean + readback, and every routing event -
- * the real-device dual-output test is verified from logcat over ADB.
+ * the real-device dual-output test is verified from logcat over ADB. If
+ * the AudioTrack route ALSO never engages, that is the platform-limitation
+ * proof the agent needs: the drop reason names the last observed device.
  *
  * Note: the Bluetooth copy lags the speaker by the headset's latency
  * (~150-300 ms for A2DP). Accepted deliberately; the speaker is not delayed
@@ -56,7 +77,12 @@ import com.bnyro.clock.telemetry.Telemetry
 class BluetoothRinger(private val context: Context, private val source: String) {
 
     private val handler = Handler(Looper.getMainLooper())
-    private var player: MediaPlayer? = null
+    private val stopped = AtomicBoolean(false)
+
+    /** One decode at a time; daemon threads survive ringer rebuilds. */
+    private var decodeTask: java.util.concurrent.Future<*>? = null
+
+    private var track: AudioTrack? = null
     private var intended: AudioDeviceInfo? = null
     private var gain = 0f
     private var startedAt = 0L
@@ -76,20 +102,20 @@ class BluetoothRinger(private val context: Context, private val source: String) 
     private var speakerRouted: (() -> AudioDeviceInfo?)? = null
 
     /** True while a Bluetooth copy is (still) playing. */
-    fun isActive(): Boolean = player != null
+    fun isActive(): Boolean = track != null
 
     /**
      * Start the headset copy of [uri] (same sound/looping/attributes as the
      * speaker copy) at [gain]. No-op (returns false) when no Bluetooth output
-     * device is connected or the copy cannot be created - behaviour is then
-     * exactly the speaker-only status quo.
+     * device is connected - behaviour is then exactly the speaker-only
+     * status quo. Decoding happens off the main thread; the copy is guarded
+     * and can be [stop]ped at any point, including mid-decode.
      */
     fun start(uri: Uri, gain: Float, speakerRouted: () -> AudioDeviceInfo?): Boolean {
         stop()
         this.gain = gain
         this.speakerRouted = speakerRouted
-        val audioManager = audioManager(context)
-        val device = findBluetoothOutput(audioManager) ?: run {
+        val device = findBluetoothOutput(audioManager(context)) ?: run {
             Log.i(TAG, "$source: no bluetooth output device connected; speaker only")
             return false
         }
@@ -98,20 +124,99 @@ class BluetoothRinger(private val context: Context, private val source: String) 
             "$source: starting bluetooth copy: intended type=${device.type} " +
                 "name=${device.productName} gain=$gain"
         )
-        val p = MediaPlayer()
-        return try {
-            p.setAudioAttributes(NotificationHelper.audioAttributes)
-            p.setDataSource(context, uri)
-            p.isLooping = true
-            // start the clock before prepare: the pin can engage (and fire the
-            // routing listener) this early
-            startedAt = SystemClock.elapsedRealtime()
-            p.prepare()
-            // pin AFTER prepare, BEFORE start (same order as the speaker copy).
-            // Boolean return AND readback both logged - v39 evidence needs to
-            // distinguish "pin rejected" from "pin accepted, route slow".
-            val pinned = runCatching { p.setPreferredDevice(device) }.getOrDefault(false)
-            val pinnedDevice = runCatching { p.preferredDevice }.getOrNull()
+        startedAt = SystemClock.elapsedRealtime()
+        stopped.set(false)
+        decodeTask = DECODER.submit { decodeAndBegin(uri, device) }
+        Telemetry.event(
+            "bt_copy_start",
+            mapOf("source" to source, "gain" to gain, "deviceType" to device.type)
+        )
+        return true
+    }
+
+    /** Stop and release the copy. Idempotent, never throws (called on every stop path). */
+    fun stop() {
+        stopped.set(true)
+        handler.removeCallbacks(verifyTick)
+        decodeTask?.cancel(true)
+        track?.let { t ->
+            runCatching { t.pause() }
+            runCatching { t.stop() }
+            runCatching { t.release() }
+            Log.i(TAG, "$source: bluetooth copy stopped")
+        }
+        track = null
+        intended = null
+        confirmed = false
+        misAt = 0L
+        lastObserved = null
+    }
+
+    /** Decodes [uri] off-main, then hands playback setup to the main thread. */
+    private fun decodeAndBegin(uri: Uri, device: AudioDeviceInfo) {
+        if (stopped.get()) return
+        try {
+            val pcm = decodePcm(uri)
+            if (stopped.get()) return
+            handler.post { beginPlayback(pcm, device) }
+        } catch (e: Exception) {
+            if (stopped.get()) return
+            handler.post {
+                Log.e(TAG, "$source: bluetooth copy failed to decode $uri", e)
+                Telemetry.event(
+                    "bt_copy_error",
+                    mapOf("source" to source, "what" to e.javaClass.simpleName)
+                )
+                drop("decode_failed")
+            }
+        }
+    }
+
+    /** Creates the static-loop AudioTrack, pins it, starts MUTED, arms the guard. */
+    private fun beginPlayback(pcm: PcmData, device: AudioDeviceInfo) {
+        if (stopped.get()) return
+        val mask = when (pcm.channelCount) {
+            1 -> AudioFormat.CHANNEL_OUT_MONO
+            2 -> AudioFormat.CHANNEL_OUT_STEREO
+            else -> {
+                Log.w(TAG, "$source: unsupported ringtone channel count ${pcm.channelCount}")
+                drop("unsupported_channels_${pcm.channelCount}")
+                return
+            }
+        }
+        val bytesPerFrame = pcm.channelCount * 2 // always 16-bit (float is converted)
+        val frames = pcm.bytes.size / bytesPerFrame
+        val t = try {
+            AudioTrack.Builder()
+                .setAudioAttributes(NotificationHelper.audioAttributes)
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(pcm.sampleRate)
+                        .setChannelMask(mask)
+                        .build()
+                )
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(pcm.bytes.size)
+                .build()
+        } catch (e: Exception) {
+            Log.e(TAG, "$source: AudioTrack create failed", e)
+            drop("track_create_failed")
+            return
+        }
+        try {
+            t.write(pcm.bytes, 0, pcm.bytes.size, AudioTrack.WRITE_BLOCKING)
+            val loop = t.setLoopPoints(0, frames, -1) // loop the whole buffer forever
+            if (loop != 0) {
+                Log.w(TAG, "$source: setLoopPoints -> $loop")
+                drop("loop_points_failed_$loop")
+                runCatching { t.release() }
+                return
+            }
+            // pin BEFORE play (same order as the speaker copy). Boolean return
+            // AND readback both logged - this is the AudioTrack routing probe.
+            val pinned = runCatching { t.setPreferredDevice(device) }.getOrDefault(false)
+            val pinnedDevice = runCatching { t.preferredDevice }.getOrNull()
             Log.i(
                 TAG,
                 "$source: setPreferredDevice(type=${device.type} " +
@@ -119,22 +224,13 @@ class BluetoothRinger(private val context: Context, private val source: String) 
                     "type=${pinnedDevice?.type} name=${pinnedDevice?.productName}"
             )
             // MUTED until the headset route actually engages (see class doc):
-            // while unconfirmed the player would sit on whatever the platform
-            // picked first - often the speaker, right under the full-volume
-            // speaker copy. Gain 0 keeps that harmless.
-            p.setVolume(0f, 0f)
-            p.setOnErrorListener { mp, what, extra ->
-                Log.e(TAG, "$source: bluetooth copy error what=$what extra=$extra; dropping copy")
-                Telemetry.event(
-                    "bt_copy_error", mapOf("source" to source, "what" to what, "extra" to extra)
-                )
-                drop("error")
-                true
-            }
+            // while unconfirmed the track would sit on whatever the platform
+            // picked first - often the speaker, under the full-volume copy.
+            t.setVolume(0f)
             runCatching {
-                p.addOnRoutingChangedListener({ router ->
-                    // every event logged with its elapsed timestamp for the
-                    // first seconds - the retest reads route engagement speed
+                t.addOnRoutingChangedListener({ router ->
+                    // every event logged with its elapsed timestamp - the
+                    // retest reads route engagement speed
                     val r = runCatching { router.routedDevice }.getOrNull()
                     Log.i(
                         TAG,
@@ -145,44 +241,28 @@ class BluetoothRinger(private val context: Context, private val source: String) 
                     verifyRouting(router, "reroute")
                 }, handler)
             }
-            p.start()
-            player = p
+            t.play()
+            track = t
             intended = device
             confirmed = false
             misAt = 0L
             sameDeviceTicks = 0
             lastObserved = null
-            handler.postDelayed(verifyTick, CONFIRM_POLL_MS)
-            Telemetry.event(
-                "bt_copy_start",
-                mapOf("source" to source, "gain" to gain, "deviceType" to device.type)
+            Log.i(
+                TAG,
+                "$source: decoded pcm ${pcm.sampleRate}Hz ${pcm.channelCount}ch " +
+                    "${pcm.bytes.size}B (${pcm.decodeMs}ms); static loop started muted"
             )
-            true
+            handler.postDelayed(verifyTick, CONFIRM_POLL_MS)
         } catch (e: Exception) {
-            Log.e(TAG, "$source: bluetooth copy failed to load $uri", e)
-            runCatching { p.release() }
-            player = null
-            false
+            Log.e(TAG, "$source: bluetooth copy failed to start", e)
+            runCatching { t.release() }
+            drop("track_start_failed")
         }
-    }
-
-    /** Stop and release the copy. Idempotent, never throws (called on every stop path). */
-    fun stop() {
-        handler.removeCallbacks(verifyTick)
-        player?.let { p ->
-            runCatching { p.stop() }
-            runCatching { p.release() }
-            Log.i(TAG, "$source: bluetooth copy stopped")
-        }
-        player = null
-        intended = null
-        confirmed = false
-        misAt = 0L
-        lastObserved = null
     }
 
     private fun drop(why: String) {
-        val routed = player?.let { runCatching { it.routedDevice }.getOrNull() }
+        val routed = track?.let { runCatching { it.routedDevice }.getOrNull() }
         Log.w(
             TAG,
             "$source: dropping bluetooth copy ($why): " +
@@ -205,23 +285,23 @@ class BluetoothRinger(private val context: Context, private val source: String) 
      * Called on a timer while ringing and on every routing-change event.
      */
     private fun verifyRouting(router: AudioRouting?, reason: String): Boolean {
-        val p = player ?: return false
+        val t = track ?: return false
         val intendedDevice = intended ?: return false
-        val routed = router?.routedDevice ?: runCatching { p.routedDevice }.getOrNull()
+        val routed = router?.routedDevice ?: runCatching { t.routedDevice }.getOrNull()
         return if (!confirmed) {
-            confirmPhase(p, routed, intendedDevice, reason)
+            confirmPhase(t, routed, intendedDevice, reason)
         } else {
-            steadyPhase(p, routed, intendedDevice, reason)
+            steadyPhase(t, routed, intendedDevice, reason)
         }
     }
 
     /**
      * Route-engagement phase: the copy is muted until the platform honours
-     * the pin. Mis-route observations here are expected (BT output opens take
-     * seconds) - re-pin and wait; only the grace decides the drop.
+     * the pin. Mis-route observations here are expected (BT output opens
+     * take seconds) - re-pin and wait; only the grace decides the drop.
      */
     private fun confirmPhase(
-        p: MediaPlayer,
+        t: AudioTrack,
         routed: AudioDeviceInfo?,
         intendedDevice: AudioDeviceInfo,
         reason: String
@@ -236,7 +316,7 @@ class BluetoothRinger(private val context: Context, private val source: String) 
             routed != null && sameDevice(routed, intendedDevice) -> {
                 confirmed = true
                 misAt = 0L
-                p.setVolume(gain, gain)
+                t.setVolume(gain)
                 Log.i(
                     TAG,
                     "$source: bluetooth copy CONFIRMED on type=${routed.type} " +
@@ -266,7 +346,7 @@ class BluetoothRinger(private val context: Context, private val source: String) 
             routed != null -> {
                 // still on the wrong device (usually the speaker): re-assert
                 // the pin and give the A2DP/LE output time to open
-                runCatching { p.setPreferredDevice(intendedDevice) }
+                runCatching { t.setPreferredDevice(intendedDevice) }
                 true
             }
 
@@ -276,7 +356,7 @@ class BluetoothRinger(private val context: Context, private val source: String) 
 
     /** Confirmed phase: reroute away → mute first, re-pin, recover or drop. */
     private fun steadyPhase(
-        p: MediaPlayer,
+        t: AudioTrack,
         routed: AudioDeviceInfo?,
         intendedDevice: AudioDeviceInfo,
         reason: String
@@ -291,7 +371,7 @@ class BluetoothRinger(private val context: Context, private val source: String) 
                 )
                 misAt = 0L
                 sameDeviceTicks = 0
-                p.setVolume(gain, gain)
+                t.setVolume(gain)
             }
             // headset gone mid-ring (listener often fires first; this is the net)
             if (findBluetoothOutput(audioManager(context)) == null) {
@@ -321,14 +401,14 @@ class BluetoothRinger(private val context: Context, private val source: String) 
         // then re-pin and either recover or drop
         if (misAt == 0L) {
             misAt = now
-            runCatching { p.setVolume(0f, 0f) }
+            runCatching { t.setVolume(0f) }
             Log.w(
                 TAG,
                 "$source: rerouted to type=${routed?.type} " +
                     "name=${routed?.productName}; muted, re-pinning ($reason)"
             )
         }
-        runCatching { p.setPreferredDevice(intendedDevice) }
+        runCatching { t.setPreferredDevice(intendedDevice) }
         val speakerDevice = runCatching { speakerRouted?.invoke() }.getOrNull()
         if (routed != null && speakerDevice != null && sameDevice(speakerDevice, routed) &&
             now - misAt >= SAME_DEVICE_GRACE_MS
@@ -346,9 +426,144 @@ class BluetoothRinger(private val context: Context, private val source: String) 
     /** Slow steady-state tick: keeps the disconnect / same-device checks alive. */
     private val verifyTick = object : Runnable {
         override fun run() {
-            if (player == null) return
+            if (track == null) return
             if (verifyRouting(null, "tick")) handler.postDelayed(this, STEADY_POLL_MS)
         }
+    }
+
+    /** Decoded PCM, always 16-bit (float decoder output is converted). */
+    private class PcmData(
+        val bytes: ByteArray,
+        val sampleRate: Int,
+        val channelCount: Int,
+        val decodeMs: Long
+    )
+
+    /**
+     * Decode the sound [uri] to one 16-bit PCM buffer for the static-loop
+     * AudioTrack. Handles any ringtone the picker can pick (system sounds,
+     * user audio); a [MAX_PCM_BYTES] cap bounds memory.
+     */
+    private fun decodePcm(uri: Uri): PcmData {
+        val beganAt = SystemClock.elapsedRealtime()
+        val extractor = MediaExtractor()
+        extractor.setDataSource(context, uri, null)
+        var format: MediaFormat? = null
+        var mime: String? = null
+        for (i in 0 until extractor.trackCount) {
+            val f = extractor.getTrackFormat(i)
+            val m = f.getString(MediaFormat.KEY_MIME) ?: continue
+            if (m.startsWith("audio/") && f.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                format = f
+                mime = m
+                extractor.selectTrack(i)
+                break
+            }
+        }
+        if (format == null || mime == null) {
+            extractor.release()
+            throw IOException("no audio track in $uri")
+        }
+        var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+        var channelCount = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+        var pcmEncoding = if (Build.VERSION.SDK_INT >= 24) {
+            format.getInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+        } else {
+            AudioFormat.ENCODING_PCM_16BIT
+        }
+        val codec = MediaCodec.createDecoderByType(mime)
+        val out = ByteArrayOutputStream(1 shl 20)
+        try {
+            codec.configure(format, null, null, 0)
+            codec.start()
+            val info = MediaCodec.BufferInfo()
+            var inEos = false
+            var outEos = false
+            while (!outEos) {
+                if (stopped.get()) throw IOException("decode cancelled")
+                if (!inEos) {
+                    val inIdx = codec.dequeueInputBuffer(DECODE_POLL_US)
+                    if (inIdx >= 0) {
+                        val buf = codec.getInputBuffer(inIdx) ?: throw IOException("no input buffer")
+                        val sampleSize = extractor.readSampleData(buf, 0)
+                        if (sampleSize < 0) {
+                            codec.queueInputBuffer(
+                                inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                            )
+                            inEos = true
+                        } else {
+                            codec.queueInputBuffer(inIdx, 0, sampleSize, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+                val outIdx = codec.dequeueOutputBuffer(info, DECODE_POLL_US)
+                when {
+                    outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        val f = codec.outputFormat
+                        sampleRate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        channelCount = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        if (Build.VERSION.SDK_INT >= 24) {
+                            pcmEncoding =
+                                f.getInteger(MediaFormat.KEY_PCM_ENCODING, pcmEncoding)
+                        }
+                    }
+
+                    outIdx >= 0 -> {
+                        val buf = codec.getOutputBuffer(outIdx)
+                            ?: throw IOException("no output buffer")
+                        val size = info.size
+                        if (size > 0) {
+                            buf.position(info.offset)
+                            buf.limit(info.offset + size)
+                            when (pcmEncoding) {
+                                AudioFormat.ENCODING_PCM_16BIT -> {
+                                    val chunk = ByteArray(size)
+                                    buf.get(chunk)
+                                    out.write(chunk)
+                                }
+
+                                AudioFormat.ENCODING_PCM_FLOAT -> {
+                                    // normalize decoder float output to 16-bit
+                                    val floats = size / 4
+                                    val fb = buf.asFloatBuffer()
+                                    val chunk = ByteArray(floats * 2)
+                                    for (i in 0 until floats) {
+                                        val v = (fb.get(i) * 32767f).toInt()
+                                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                                        chunk[2 * i] = (v and 0xff).toByte()
+                                        chunk[2 * i + 1] = ((v shr 8) and 0xff).toByte()
+                                    }
+                                    out.write(chunk)
+                                }
+
+                                else -> throw IOException(
+                                    "unsupported pcm encoding $pcmEncoding"
+                                )
+                            }
+                        }
+                        codec.releaseOutputBuffer(outIdx, false)
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                            outEos = true
+                        }
+                        if (out.size() > MAX_PCM_BYTES) {
+                            throw IOException("pcm too large: ${out.size()} bytes")
+                        }
+                    }
+                }
+            }
+        } finally {
+            runCatching { codec.stop() }
+            runCatching { codec.release() }
+            extractor.release()
+        }
+        if (out.size() == 0) throw IOException("decoder produced no pcm")
+        return PcmData(
+            out.toByteArray(),
+            sampleRate,
+            channelCount,
+            SystemClock.elapsedRealtime() - beganAt
+        )
     }
 
     companion object {
@@ -362,9 +577,8 @@ class BluetoothRinger(private val context: Context, private val source: String) 
 
         /**
          * How long the muted copy waits for the headset route to engage.
-         * Opening an A2DP/LE output measured >1 s on the Pixel 8a + Jabra
-         * (v39 dropped at 0.3 s / 1.0 s - too early); 5 s covers slow opens
-         * with margin.
+         * The v40 MediaPlayer probe showed the route NEVER engaging in 6 s
+         * on the Pixel 8a; AudioTrack gets the same window before the drop.
          */
         private const val CONFIRM_GRACE_MS = 5_000L
 
@@ -376,6 +590,17 @@ class BluetoothRinger(private val context: Context, private val source: String) 
 
         /** …spread over at least this long (ignores reroute bursts). */
         private const val SAME_DEVICE_GRACE_MS = 2_000L
+
+        /** MediaCodec dequeue timeout, µs (tight loop; also checks `stopped`). */
+        private const val DECODE_POLL_US = 10_000L
+
+        /** Static-buffer cap: ~6 min of 44.1 kHz stereo 16-bit. */
+        private const val MAX_PCM_BYTES = 64 * 1024 * 1024
+
+        /** Shared single-thread decoder (ringer instances are rebuilt per ring). */
+        private val DECODER: ExecutorService = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "ClockRinger-decode").apply { isDaemon = true }
+        }
 
         fun audioManager(context: Context): AudioManager =
             context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
