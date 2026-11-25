@@ -1,20 +1,25 @@
 package com.bnyro.clock.util
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRouting
 import android.media.AudioTrack
 import android.media.MediaCodec
+import android.media.MediaDataSource
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.net.toUri
 import com.bnyro.clock.telemetry.Telemetry
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -31,9 +36,17 @@ import java.util.concurrent.atomic.AtomicBoolean
  * setPreferredDevice for a second USAGE_ALARM player was ACCEPTED (boolean
  * true, readback showed the headset) but audio policy never honoured it -
  * getRoutedDevice reported the built-in speaker for the whole 6 s confirm
- * window, at every routing event (v39 dropped too early and was disproven
- * by v40's muted 6 s window; the route never engaged). AudioTrack routing
- * is per-track in AudioFlinger and is the remaining public routing surface.
+ * window, at every routing event. AudioTrack routing is per-track in
+ * AudioFlinger and is the remaining public routing surface.
+ *
+ * WHY THE BUFFERED DECODE (v42): MediaExtractor file-descriptor data sources
+ * fail on non-seekable provider streams, and the DEFAULT alarm sound is
+ * `content://settings/system/alarm_alert` - a Settings-provider alias whose
+ * MediaExtractor.setDataSource(context, uri, null) open throws "Failed to
+ * instantiate extractor" (v41 on the Pixel 8a). The source is therefore read
+ * through ContentResolver.openInputStream into a bounded byte array and fed
+ * to MediaExtractor as a MediaDataSource, which covers the settings aliases,
+ * media-store and document-provider URIs the picker can pick.
  *
  * So the ring is played TWICE: the service's own MediaPlayer stays pinned
  * to the built-in speaker at full system alarm volume (AudioDeviceHelper),
@@ -42,8 +55,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * (Preferences.bluetoothVolumeKey). Speaker and Bluetooth live on different
  * AudioFlinger output threads, so both can sound at once. The AudioTrack
  * carries USAGE_ALARM / CONTENT_TYPE_SONIFICATION like the speaker copy.
- * Arbitrary ringtone URIs are decoded to PCM once (MediaExtractor +
- * MediaCodec) and looped from a static AudioTrack buffer.
+ * The decoded PCM loops in a static AudioTrack buffer.
  *
  * setPreferredDevice is only a request, so a guard verifies the ACTUAL
  * route while playing (getRoutedDevice + OnRoutingChangedListener -
@@ -156,8 +168,14 @@ class BluetoothRinger(private val context: Context, private val source: String) 
     private fun decodeAndBegin(uri: Uri, device: AudioDeviceInfo) {
         if (stopped.get()) return
         try {
-            val pcm = decodePcm(uri)
+            val pcm = decodePcm(context, uri, stopped)
             if (stopped.get()) return
+            Log.i(
+                TAG,
+                "$source: decode ok from scheme=${uri.scheme ?: "?"}:// - " +
+                    "pcm ${pcm.sampleRate}Hz ${pcm.channelCount}ch ${pcm.bytes.size}B " +
+                    "(${pcm.decodeMs}ms)"
+            )
             handler.post { beginPlayback(pcm, device) }
         } catch (e: Exception) {
             if (stopped.get()) return
@@ -248,11 +266,7 @@ class BluetoothRinger(private val context: Context, private val source: String) 
             misAt = 0L
             sameDeviceTicks = 0
             lastObserved = null
-            Log.i(
-                TAG,
-                "$source: decoded pcm ${pcm.sampleRate}Hz ${pcm.channelCount}ch " +
-                    "${pcm.bytes.size}B (${pcm.decodeMs}ms); static loop started muted"
-            )
+            Log.i(TAG, "$source: static loop started muted")
             handler.postDelayed(verifyTick, CONFIRM_POLL_MS)
         } catch (e: Exception) {
             Log.e(TAG, "$source: bluetooth copy failed to start", e)
@@ -431,141 +445,6 @@ class BluetoothRinger(private val context: Context, private val source: String) 
         }
     }
 
-    /** Decoded PCM, always 16-bit (float decoder output is converted). */
-    private class PcmData(
-        val bytes: ByteArray,
-        val sampleRate: Int,
-        val channelCount: Int,
-        val decodeMs: Long
-    )
-
-    /**
-     * Decode the sound [uri] to one 16-bit PCM buffer for the static-loop
-     * AudioTrack. Handles any ringtone the picker can pick (system sounds,
-     * user audio); a [MAX_PCM_BYTES] cap bounds memory.
-     */
-    private fun decodePcm(uri: Uri): PcmData {
-        val beganAt = SystemClock.elapsedRealtime()
-        val extractor = MediaExtractor()
-        extractor.setDataSource(context, uri, null)
-        var format: MediaFormat? = null
-        var mime: String? = null
-        for (i in 0 until extractor.trackCount) {
-            val f = extractor.getTrackFormat(i)
-            val m = f.getString(MediaFormat.KEY_MIME) ?: continue
-            if (m.startsWith("audio/") && f.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
-                format = f
-                mime = m
-                extractor.selectTrack(i)
-                break
-            }
-        }
-        if (format == null || mime == null) {
-            extractor.release()
-            throw IOException("no audio track in $uri")
-        }
-        var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-        var channelCount = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-        var pcmEncoding = if (Build.VERSION.SDK_INT >= 24) {
-            format.getInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
-        } else {
-            AudioFormat.ENCODING_PCM_16BIT
-        }
-        val codec = MediaCodec.createDecoderByType(mime)
-        val out = ByteArrayOutputStream(1 shl 20)
-        try {
-            codec.configure(format, null, null, 0)
-            codec.start()
-            val info = MediaCodec.BufferInfo()
-            var inEos = false
-            var outEos = false
-            while (!outEos) {
-                if (stopped.get()) throw IOException("decode cancelled")
-                if (!inEos) {
-                    val inIdx = codec.dequeueInputBuffer(DECODE_POLL_US)
-                    if (inIdx >= 0) {
-                        val buf = codec.getInputBuffer(inIdx) ?: throw IOException("no input buffer")
-                        val sampleSize = extractor.readSampleData(buf, 0)
-                        if (sampleSize < 0) {
-                            codec.queueInputBuffer(
-                                inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM
-                            )
-                            inEos = true
-                        } else {
-                            codec.queueInputBuffer(inIdx, 0, sampleSize, extractor.sampleTime, 0)
-                            extractor.advance()
-                        }
-                    }
-                }
-                val outIdx = codec.dequeueOutputBuffer(info, DECODE_POLL_US)
-                when {
-                    outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        val f = codec.outputFormat
-                        sampleRate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                        channelCount = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                        if (Build.VERSION.SDK_INT >= 24) {
-                            pcmEncoding =
-                                f.getInteger(MediaFormat.KEY_PCM_ENCODING, pcmEncoding)
-                        }
-                    }
-
-                    outIdx >= 0 -> {
-                        val buf = codec.getOutputBuffer(outIdx)
-                            ?: throw IOException("no output buffer")
-                        val size = info.size
-                        if (size > 0) {
-                            buf.position(info.offset)
-                            buf.limit(info.offset + size)
-                            when (pcmEncoding) {
-                                AudioFormat.ENCODING_PCM_16BIT -> {
-                                    val chunk = ByteArray(size)
-                                    buf.get(chunk)
-                                    out.write(chunk)
-                                }
-
-                                AudioFormat.ENCODING_PCM_FLOAT -> {
-                                    // normalize decoder float output to 16-bit
-                                    val floats = size / 4
-                                    val fb = buf.asFloatBuffer()
-                                    val chunk = ByteArray(floats * 2)
-                                    for (i in 0 until floats) {
-                                        val v = (fb.get(i) * 32767f).toInt()
-                                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                                        chunk[2 * i] = (v and 0xff).toByte()
-                                        chunk[2 * i + 1] = ((v shr 8) and 0xff).toByte()
-                                    }
-                                    out.write(chunk)
-                                }
-
-                                else -> throw IOException(
-                                    "unsupported pcm encoding $pcmEncoding"
-                                )
-                            }
-                        }
-                        codec.releaseOutputBuffer(outIdx, false)
-                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
-                            outEos = true
-                        }
-                        if (out.size() > MAX_PCM_BYTES) {
-                            throw IOException("pcm too large: ${out.size()} bytes")
-                        }
-                    }
-                }
-            }
-        } finally {
-            runCatching { codec.stop() }
-            runCatching { codec.release() }
-            extractor.release()
-        }
-        if (out.size() == 0) throw IOException("decoder produced no pcm")
-        return PcmData(
-            out.toByteArray(),
-            sampleRate,
-            channelCount,
-            SystemClock.elapsedRealtime() - beganAt
-        )
-    }
-
     companion object {
         private const val TAG = "ClockRinger"
 
@@ -597,9 +476,229 @@ class BluetoothRinger(private val context: Context, private val source: String) 
         /** Static-buffer cap: ~6 min of 44.1 kHz stereo 16-bit. */
         private const val MAX_PCM_BYTES = 64 * 1024 * 1024
 
+        /**
+         * Compressed-source cap for the ContentResolver read. Ringtone files
+         * are KBs to low MBs; a bigger "ringtone" would hang the read anyway.
+         */
+        private const val MAX_SOURCE_BYTES = 32 * 1024 * 1024
+
         /** Shared single-thread decoder (ringer instances are rebuilt per ring). */
         private val DECODER: ExecutorService = Executors.newSingleThreadExecutor { r ->
             Thread(r, "ClockRinger-decode").apply { isDaemon = true }
+        }
+
+        /** Broadcast action (e2e builds only): decode-probe a content URI. */
+        const val ACTION_DECODE_PROBE = "com.bnyro.clock.DECODE_PROBE"
+        const val EXTRA_DECODE_URI = "uri"
+
+        /** Decoded PCM, always 16-bit (float decoder output is converted). */
+        class PcmData internal constructor(
+            val bytes: ByteArray,
+            val sampleRate: Int,
+            val channelCount: Int,
+            val decodeMs: Long
+        )
+
+        /**
+         * E2E-only probe: run the decoder against a real URI and log the
+         * result, so the AVD scenario can verify the exact URI shapes the
+         * real device uses (settings aliases, media store) without Bluetooth.
+         * Registered from App.onCreate when BuildConfig.E2E is set; a missing
+         * "uri" extra probes the default alarm sound, which is exactly the
+         * content://settings/system/alarm_alert alias that failed on v41.
+         */
+        fun decodeProbeReceiver(context: Context): BroadcastReceiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(recv: Context?, intent: Intent?) {
+                    val uriStr = intent?.getStringExtra(EXTRA_DECODE_URI)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM).toString()
+                    DECODER.submit {
+                        try {
+                            val pcm = decodePcm(context, uriStr.toUri(), AtomicBoolean(false))
+                            Log.i(
+                                TAG,
+                                "decode probe ok: scheme=${uriStr.toUri().scheme ?: "?"}:// " +
+                                    "pcm=${pcm.bytes.size}B ${pcm.sampleRate}Hz " +
+                                    "${pcm.channelCount}ch ${pcm.decodeMs}ms"
+                            )
+                        } catch (e: Exception) {
+                            Log.e(TAG, "decode probe FAILED for $uriStr", e)
+                        }
+                    }
+                }
+            }
+
+        /**
+         * Decode the sound [uri] to one 16-bit PCM buffer for the static-loop
+         * AudioTrack. See the v42 note in the class doc for why the source is
+         * buffered through the ContentResolver. A [MAX_PCM_BYTES] cap bounds
+         * memory; float decoder output is normalized to 16-bit.
+         */
+        fun decodePcm(context: Context, uri: Uri, stopped: AtomicBoolean): PcmData {
+            val beganAt = SystemClock.elapsedRealtime()
+            val raw = readSourceBounded(context.contentResolver, uri)
+            val dataSource = object : MediaDataSource() {
+                override fun readAt(
+                    position: Long,
+                    buffer: ByteArray,
+                    offset: Int,
+                    size: Int
+                ): Int {
+                    if (position >= raw.size) return -1
+                    val p = position.toInt()
+                    val n = minOf(size, raw.size - p)
+                    System.arraycopy(raw, p, buffer, offset, n)
+                    return n
+                }
+
+                override fun getSize(): Long = raw.size.toLong()
+
+                override fun close() {}
+            }
+            val extractor = MediaExtractor()
+            extractor.setDataSource(dataSource)
+            var format: MediaFormat? = null
+            var mime: String? = null
+            for (i in 0 until extractor.trackCount) {
+                val f = extractor.getTrackFormat(i)
+                val m = f.getString(MediaFormat.KEY_MIME) ?: continue
+                if (m.startsWith("audio/") && f.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                    format = f
+                    mime = m
+                    extractor.selectTrack(i)
+                    break
+                }
+            }
+            if (format == null || mime == null) {
+                extractor.release()
+                throw IOException("no audio track in $uri")
+            }
+            var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            var channelCount = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            var pcmEncoding = if (Build.VERSION.SDK_INT >= 24) {
+                format.getInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+            } else {
+                AudioFormat.ENCODING_PCM_16BIT
+            }
+            val codec = MediaCodec.createDecoderByType(mime)
+            val out = ByteArrayOutputStream(1 shl 20)
+            try {
+                codec.configure(format, null, null, 0)
+                codec.start()
+                val info = MediaCodec.BufferInfo()
+                var inEos = false
+                var outEos = false
+                while (!outEos) {
+                    if (stopped.get()) throw IOException("decode cancelled")
+                    if (!inEos) {
+                        val inIdx = codec.dequeueInputBuffer(DECODE_POLL_US)
+                        if (inIdx >= 0) {
+                            val buf = codec.getInputBuffer(inIdx)
+                                ?: throw IOException("no input buffer")
+                            val sampleSize = extractor.readSampleData(buf, 0)
+                            if (sampleSize < 0) {
+                                codec.queueInputBuffer(
+                                    inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                                )
+                                inEos = true
+                            } else {
+                                codec.queueInputBuffer(
+                                    inIdx, 0, sampleSize, extractor.sampleTime, 0
+                                )
+                                extractor.advance()
+                            }
+                        }
+                    }
+                    val outIdx = codec.dequeueOutputBuffer(info, DECODE_POLL_US)
+                    when {
+                        outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            val f = codec.outputFormat
+                            sampleRate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                            channelCount = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                            if (Build.VERSION.SDK_INT >= 24) {
+                                pcmEncoding =
+                                    f.getInteger(MediaFormat.KEY_PCM_ENCODING, pcmEncoding)
+                            }
+                        }
+
+                        outIdx >= 0 -> {
+                            val buf = codec.getOutputBuffer(outIdx)
+                                ?: throw IOException("no output buffer")
+                            val size = info.size
+                            if (size > 0) {
+                                buf.position(info.offset)
+                                buf.limit(info.offset + size)
+                                when (pcmEncoding) {
+                                    AudioFormat.ENCODING_PCM_16BIT -> {
+                                        val chunk = ByteArray(size)
+                                        buf.get(chunk)
+                                        out.write(chunk)
+                                    }
+
+                                    AudioFormat.ENCODING_PCM_FLOAT -> {
+                                        // normalize decoder float output to 16-bit
+                                        val floats = size / 4
+                                        val fb = buf.asFloatBuffer()
+                                        val chunk = ByteArray(floats * 2)
+                                        for (i in 0 until floats) {
+                                            val v = (fb.get(i) * 32767f).toInt()
+                                                .coerceIn(
+                                                    Short.MIN_VALUE.toInt(),
+                                                    Short.MAX_VALUE.toInt()
+                                                )
+                                            chunk[2 * i] = (v and 0xff).toByte()
+                                            chunk[2 * i + 1] = ((v shr 8) and 0xff).toByte()
+                                        }
+                                        out.write(chunk)
+                                    }
+
+                                    else -> throw IOException(
+                                        "unsupported pcm encoding $pcmEncoding"
+                                    )
+                                }
+                            }
+                            codec.releaseOutputBuffer(outIdx, false)
+                            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                                outEos = true
+                            }
+                            if (out.size() > MAX_PCM_BYTES) {
+                                throw IOException("pcm too large: ${out.size()} bytes")
+                            }
+                        }
+                    }
+                }
+            } finally {
+                runCatching { codec.stop() }
+                runCatching { codec.release() }
+                extractor.release()
+            }
+            if (out.size() == 0) throw IOException("decoder produced no pcm")
+            return PcmData(
+                out.toByteArray(),
+                sampleRate,
+                channelCount,
+                SystemClock.elapsedRealtime() - beganAt
+            )
+        }
+
+        /** Read the whole source through the ContentResolver, bounded. */
+        private fun readSourceBounded(
+            resolver: android.content.ContentResolver,
+            uri: Uri
+        ): ByteArray {
+            resolver.openInputStream(uri)?.use { input ->
+                val out = ByteArrayOutputStream(256 * 1024)
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > MAX_SOURCE_BYTES) {
+                        throw IOException("source larger than $MAX_SOURCE_BYTES bytes")
+                    }
+                }
+                return out.toByteArray()
+            } ?: throw IOException("null stream for $uri")
         }
 
         fun audioManager(context: Context): AudioManager =

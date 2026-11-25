@@ -386,6 +386,66 @@ sleep 3
 wait_players 05-alarm-stopped 0 15 || exit 1
 note "alarm ring stopped cleanly"
 
+# ------------------- part 6: PCM decoder probes (e2e builds only)
+# v41 died decoding the DEFAULT alarm sound: content://settings/system/
+# alarm_alert is a Settings-provider alias that MediaExtractor's
+# file-descriptor data source cannot open. The fix buffers the source via
+# ContentResolver into a MediaDataSource. These probes verify the exact
+# URI shapes the real device uses (App registers the receiver only in
+# e2e builds): the default (alarm alias), another settings alias, and a
+# media-store URI.
+note "part 6: decode probes for content:// URI shapes"
+prep_screen
+e2e_launch "$PKG"
+sleep 3   # App.onCreate registers the probe receiver
+
+wait_probe() { # URI_TIMEOUT_S
+    local timeout="${1:-30}" waited=0
+    while true; do
+        if adb_e logcat -d 2>/dev/null | grep -qE 'decode probe (ok|FAILED)'; then return 0; fi
+        if [ "$waited" -ge "$timeout" ]; then
+            note "FAIL: no decode probe result within ${timeout}s"
+            adb_e logcat -d 2>/dev/null | grep ClockRinger | head -5
+            return 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+probe_uri() { # LABEL URI
+    adb_e logcat -c 2>/dev/null || true
+    adb_e shell am broadcast -a com.bnyro.clock.DECODE_PROBE -p "$PKG" --es uri "$2" >/dev/null
+    if ! wait_probe 30; then note "FAIL: $1 probe produced no result"; exit 1; fi
+    if adb_e logcat -d 2>/dev/null | grep -q 'decode probe FAILED'; then
+        note "FAIL: $1 decode failed"
+        adb_e logcat -d 2>/dev/null | grep -A8 'decode probe FAILED' | head -12
+        exit 1
+    fi
+    adb_e logcat -d 2>/dev/null | grep 'decode probe ok' | head -1
+    note "$1 decoded"
+}
+
+logcat_clear
+adb_e shell am broadcast -a com.bnyro.clock.DECODE_PROBE -p "$PKG" >/dev/null
+wait_probe 30 || exit 1
+if adb_e logcat -d 2>/dev/null | grep -q 'decode probe FAILED'; then
+    note "FAIL: default alarm alias decode failed"
+    adb_e logcat -d 2>/dev/null | grep -A8 'decode probe FAILED' | head -12
+    exit 1
+fi
+adb_e logcat -d 2>/dev/null | grep 'decode probe ok' | head -1
+note "default alarm alias (content://settings/system/alarm_alert) decoded"
+probe_uri "notification alias" "content://settings/system/notification_sound"
+
+MEDIA_ROW=$(adb_e shell content query --uri content://media/internal/audio/media --projection _id 2>/dev/null | head -1)
+MEDIA_ID=$(echo "$MEDIA_ROW" | grep -oE '_id=[0-9]+' | head -1 | cut -d= -f2)
+if [ -n "$MEDIA_ID" ]; then
+    probe_uri "media store" "content://media/internal/audio/media/$MEDIA_ID"
+else
+    note "no media-store audio rows on this AVD; skipping media-store probe"
+fi
+
 logcat_save logcat
 e2e_screenshot 06-final
 note "ALL PASS"
