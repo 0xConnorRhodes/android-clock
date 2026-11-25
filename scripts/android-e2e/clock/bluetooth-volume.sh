@@ -304,9 +304,18 @@ note "timer ring: one player on the speaker, ClockRinger logged speaker-only"
 
 # stop via the ringing notification (actions hide behind Expand)
 adb_e shell input keyevent KEYCODE_WAKEUP
-adb_e shell input swipe 540 30 540 1500 400
-sleep 2
-e2e_wait_text "Timer finished" 15
+# the top-edge swipe intermittently misses (known flake, same as
+# timer-ring-speaker): retry until the shade actually shows the notification
+shade_opened=0
+for _shade_try in 1 2 3 4; do
+    adb_e shell input swipe 540 30 540 1500 400
+    sleep 2
+    if e2e_text_on_screen "Timer finished"; then shade_opened=1; break; fi
+    # maybe the ring ended on its own or the swipe landed on the app: reclose
+    adb_e shell input keyevent KEYCODE_BACK
+    sleep 1
+done
+[ "$shade_opened" = 1 ] || { note "FAIL: shade never showed the ringing notification"; exit 1; }
 e2e_expand_notification "Timer finished"
 e2e_tap_text "Stop"
 adb_e shell input keyevent KEYCODE_BACK
