@@ -1,5 +1,26 @@
 #+title: clock changelog
 
+* clock: BT headset copy waits muted for the A2DP route to engage - v40
+<2026-11-24 Mon>
+
+Real-device retest of v39 on the Pixel 8a + Jabra Evolve2 75: the routing
+guard dropped the Bluetooth copy 0.3 s / 1.0 s after start because
+getRoutedDevice still reported the builtin speaker while the A2DP output
+was still opening - the pin itself was accepted (boolean true, no
+rejection logged). Root cause: the guard treated the first non-Bluetooth
+route observation as final, unlike the speaker guard which mutes and
+re-pins while the route settles.
+
+Fix: the headset copy now starts MUTED (gain 0) and re-pins for up to 5 s
+for the route to engage, then unmutes to the slider gain - nothing
+audible ever plays twice into one device during the wait. A confirmed
+copy that reroutes mid-ring mutes first, then recovers or drops within
+3 s; the same-device protection is unchanged. Added the diagnostics that
+prove it: setPreferredDevice boolean + preferredDevice readback at start,
+every routing listener event with elapsed timestamps, route observations
+on change during confirm, drop reasons with elapsed time. AVD no-Bluetooth
+regression re-run green; speaker-side behaviour unchanged.
+
 * clock: alarms/timers ring out of the speaker AND a Bluetooth headset at once, one slider for the headset copy - v39
 <2026-11-23 Sun>
 
