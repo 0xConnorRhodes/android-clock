@@ -438,12 +438,15 @@ adb_e logcat -d 2>/dev/null | grep 'decode probe ok' | head -1
 note "default alarm alias (content://settings/system/alarm_alert) decoded"
 probe_uri "notification alias" "content://settings/system/notification_sound"
 
-MEDIA_ROW=$(adb_e shell content query --uri content://media/internal/audio/media --projection _id 2>/dev/null | head -1)
-MEDIA_ID=$(echo "$MEDIA_ROW" | grep -oE '_id=[0-9]+' | head -1 | cut -d= -f2)
-if [ -n "$MEDIA_ID" ]; then
-    probe_uri "media store" "content://media/internal/audio/media/$MEDIA_ID"
+# media-store probe: the canonical ringtone URI behind the alarm setting is
+# the form RingtoneManager/the picker produces (content://media/...?title=...
+# &canonical=1). Arbitrary media rows are deliberately NOT probed: scoped
+# storage denies apps access to non-ringtone audio, exactly as on a phone.
+MEDIA_URI=$(adb_e shell settings get system alarm_alert | tr -d '\r')
+if [ -n "$MEDIA_URI" ] && [ "$MEDIA_URI" != "null" ]; then
+    probe_uri "media store" "$MEDIA_URI"
 else
-    note "no media-store audio rows on this AVD; skipping media-store probe"
+    note "no alarm_alert setting value on this AVD; skipping media-store probe"
 fi
 
 logcat_save logcat
