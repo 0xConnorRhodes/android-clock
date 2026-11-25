@@ -1,5 +1,30 @@
 #+title: clock changelog
 
+* clock: Bluetooth copy moved to AudioTrack - MediaPlayer pin accepted but never honoured on the Pixel 8a - v41
+<2026-11-24 Mon>
+
+The v40 muted-probe retest was decisive: on the Pixel 8a + Jabra
+Evolve2 75 (Android 16) the second USAGE_ALARM MediaPlayer's
+setPreferredDevice returned true and the preferred-device readback showed
+the Jabra, yet every routing event and every poll across the full 6 s
+confirm window reported the builtin speaker - the A2DP route never
+engaged at all. Not a timing problem: MediaPlayer per-player routing is
+simply not honoured for this player on this Android build while the
+speaker copy holds the alarm strategy.
+
+The headset copy is now an AudioTrack (per-track AudioFlinger routing,
+the remaining public surface): the ringtone URI is decoded once to 16-bit
+PCM (MediaExtractor + MediaCodec, float decoder output normalized, 64 MB
+cap) and looped in a static buffer, with the same USAGE_ALARM/
+SONIFICATION attributes, the same slider gain (AudioTrack.setVolume), and
+the v40 guard unchanged - muted until the headset route engages (5 s
+window), every routing event logged with timestamps, same-device and
+disconnect drops intact. Decode runs off the main thread and stop cancels
+it mid-decode. If the AudioTrack route also never engages, the drop
+reason names the last observed device - the platform-limitation proof
+the agent needs either way. Speaker MediaPlayer, services, slider, and tests
+unchanged; AVD no-Bluetooth regression green.
+
 * clock: BT headset copy waits muted for the A2DP route to engage - v40
 <2026-11-24 Mon>
 
