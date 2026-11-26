@@ -238,6 +238,9 @@ set_timer_20s() {
     sleep 1
     e2e_tap_exact "2"
     e2e_tap_exact "0"
+    # Overlay reachability (lib.sh): the timer picker's Start control must
+    # be fully on screen with no scrolling before it is tapped.
+    e2e_assert_fully_visible "Start"
     e2e_tap_exact "Start"
     sleep 2
     e2e_screenshot "$1-set"
