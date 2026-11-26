@@ -1,5 +1,15 @@
 #+title: clock changelog
 
+* Cold-start gardening: alarm picker no longer blocks the main thread on a database read
+<2026-11-26 Thu>
+
+AlarmPickerModel loaded the alarm with runBlocking in its init block,
+stalling the constructing (main) thread on a Room read. The alarm now
+loads in viewModelScope into a StateFlow; a new alarm still gets its
+default instantly, an existing alarm's picker composes once the load
+lands. Found by the new run-checks cold-start check (Layers 2+3
+gardening, Podcasts pattern).
+
 * clock: Bluetooth copy decodes through ContentResolver + MediaDataSource; settings ringtone aliases resolved - v42
 <2026-11-24 Mon>
 

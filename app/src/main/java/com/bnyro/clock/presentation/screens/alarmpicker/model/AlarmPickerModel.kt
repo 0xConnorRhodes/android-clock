@@ -9,9 +9,9 @@ import com.bnyro.clock.domain.model.Alarm
 import com.bnyro.clock.domain.usecase.CreateUpdateDeleteAlarmUseCase
 import com.bnyro.clock.navigation.NavRoutes
 import com.bnyro.clock.util.TimeHelper
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 class AlarmPickerModel(application: Application, savedStateHandle: SavedStateHandle) :
     AndroidViewModel(application) {
@@ -22,14 +22,19 @@ class AlarmPickerModel(application: Application, savedStateHandle: SavedStateHan
     private val createUpdateDeleteAlarmUseCase =
         CreateUpdateDeleteAlarmUseCase(application.applicationContext, alarmRepository)
 
-    var alarm: Alarm
+    /** Null while an existing alarm loads. The load runs on viewModelScope:
+     *  the old init runBlocking stalled the constructing (main) thread on a
+     *  database read. The screen composes the picker only once this lands. */
+    private val _alarm = MutableStateFlow<Alarm?>(
+        if (id == 0L) Alarm(time = TimeHelper.currentDayMillis) else null
+    )
+    val alarm: StateFlow<Alarm?> = _alarm
 
     init {
-        alarm = if (id == 0L) {
-            Alarm(time = TimeHelper.currentDayMillis)
-        } else {
-            runBlocking(Dispatchers.IO) {
-                alarmRepository.getAlarmById(id)!!
+        if (id != 0L) {
+            viewModelScope.launch {
+                _alarm.value = alarmRepository.getAlarmById(id)
+                    ?: Alarm(time = TimeHelper.currentDayMillis)
             }
         }
     }
