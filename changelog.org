@@ -1,5 +1,37 @@
 #+title: clock changelog
 
+* clock: dual-output feature removed - speaker-only ringing restored (v45)
+<2026-11-27 Fri>
+
+Decision after the v44 real-device verdict (per-player routing to a second
+device for alarm audio is a platform limitation on this Android build):
+the dual-output goal is abandoned and the feature is rolled back. Alarm
+and timer audio NEVER plays through a connected Bluetooth device - the
+ring comes only out of the phone speaker at system alarm volume, and media
+playing on a connected headset still pauses via the ring's audio focus
+(pre-existing behavior, unchanged).
+
+Removed: BluetoothRinger/BluetoothRouting (headset copy, decode pipeline,
+routing guard, confirm/grace window, ClockRinger logging), the Bluetooth
+copy wiring in AlarmService/TimerService, the e2e decode-probe receiver in
+App.kt, the "Bluetooth volume" slider + SliderPref component +
+bluetoothVolume preference + its strings, BluetoothRoutingTest, and the
+bluetooth-volume.sh scenario. Restored: the exact pre-22fe4ad3 single-
+player path - the AudioDeviceHelper speaker pinning (enumerate-to-find-
+speaker + setPreferredDevice toward the SPEAKER only) is kept, since it is
+what enforces "never in the headset" against platform default routing.
+Kept: everything unrelated that landed meanwhile (cold-start gardening,
+StrictMode, storage-migration-once, alarmpicker e2e-round fixes) and the
+dual-output verdict learning note.
+
+Replaced bluetooth-volume.sh with speaker-only.sh: the Bluetooth volume
+row is absent from Settings in both fold postures (status-bar legibility
+checked), a timer and an alarm each ring with exactly ONE started
+USAGE_ALARM player on the builtin speaker and ZERO ClockRinger log lines,
+and Stop ends both cleanly. Full unit suite green. the agent will verify the
+connected-headset case (media playing on the Jabra, ring fires: media
+pauses, ring from the speaker only) on the Pixel 8a.
+
 * clock: BT confirm-grace clock starts at playback; real-device verdict - dual output is a platform limitation on the Pixel 8a - v44
 <2026-11-26 Thu>
 

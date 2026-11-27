@@ -35,7 +35,6 @@ import com.bnyro.clock.presentation.screens.alarm.AlarmActivity
 import com.bnyro.clock.ui.MainActivity
 import com.bnyro.clock.util.AlarmHelper
 import com.bnyro.clock.util.AudioDeviceHelper
-import com.bnyro.clock.util.BluetoothRinger
 import com.bnyro.clock.util.NotificationHelper
 import com.bnyro.clock.util.Preferences
 import com.bnyro.clock.util.TimeHelper
@@ -57,9 +56,6 @@ class AlarmService : Service() {
     private var isPlaying = false
     private var vibrator: Vibrator? = null
     private var mediaPlayer: MediaPlayer? = null
-
-    /** Quiet Bluetooth headset copy of the ring (a second, gain-controlled player). */
-    private var bluetoothRinger: BluetoothRinger? = null
     private var currentAlarm: Alarm? = null
 
     private val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
@@ -252,10 +248,6 @@ class AlarmService : Service() {
             try {
                 mediaPlayer!!.setDataSource(this, alert!!)
                 startAlarm(mediaPlayer!!)
-                // dual output: a second, quiet copy of the same sound into a
-                // connected Bluetooth headset (no-op without one). No crescendo
-                // here - the copy plays at the fixed slider gain throughout.
-                startBluetoothCopy(alert)
             } catch (e: Exception) {
                 Log.e("Failed to play ringtone", e.message, e)
             }
@@ -307,24 +299,11 @@ class AlarmService : Service() {
             volumeHandler.post(volumeRunnable)
         }
     }
-    /** Start the quiet Bluetooth copy (see [BluetoothRinger]); speaker-only when none connected. */
-    private fun startBluetoothCopy(uri: Uri) {
-        bluetoothRinger = BluetoothRinger(this, "alarm").also {
-            it.start(uri, BluetoothRinger.gainFromPrefs(this)) {
-                runCatching { mediaPlayer?.routedDevice }.getOrNull()
-            }
-        }
-    }
-
     /**
      * Stops alarm
      */
     fun stop() {
         abandonRingFocus()
-        // release the bluetooth copy even when the speaker path already ended
-        // (play() calls stop() first and relies on this being a clean slate)
-        bluetoothRinger?.stop()
-        bluetoothRinger = null
         if (!isPlaying) return
         isPlaying = false
 

@@ -2,17 +2,14 @@ package com.bnyro.clock
 
 import android.app.Application
 import android.content.Context
-import android.content.IntentFilter
 import android.os.Build
 import android.util.Log
-import androidx.core.content.ContextCompat
 import com.bnyro.clock.data.database.AppDatabase
 import com.bnyro.clock.domain.model.PersistentTimer
 import com.bnyro.clock.sync.SyncClock
 import com.bnyro.clock.sync.SyncWorker
 import com.bnyro.clock.telemetry.Telemetry
 import com.bnyro.clock.util.AlarmHelper
-import com.bnyro.clock.util.BluetoothRinger
 import com.bnyro.clock.util.NotificationHelper
 import com.bnyro.clock.util.Preferences
 import kotlinx.coroutines.CoroutineScope
@@ -58,19 +55,6 @@ class App : Application() {
         NotificationHelper.createStaticNotificationChannels(this)
 
         Telemetry.init(this)
-
-        // e2e-only (BuildConfig.E2E, never set on release): root broadcasts from
-        // the scenario scripts exercise the Bluetooth copy's PCM decoder against
-        // real content:// URI shapes (settings aliases, media store) on the AVD,
-        // where no Bluetooth device exists to drive that path naturally
-        if (BuildConfig.E2E) {
-            ContextCompat.registerReceiver(
-                this,
-                BluetoothRinger.decodeProbeReceiver(this),
-                IntentFilter(BluetoothRinger.ACTION_DECODE_PROBE),
-                ContextCompat.RECEIVER_NOT_EXPORTED
-            )
-        }
 
         container = AppContainer(database)
         // every local write lands here (via the repositories) -> debounced sync
