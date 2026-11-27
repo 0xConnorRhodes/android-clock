@@ -66,7 +66,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   player would otherwise sit on the speaker device on top of the
  *   full-volume speaker copy; gain 0 keeps "never two AUDIBLE copies into
  *   one device" true for the whole wait. If the route has not engaged
- *   after CONFIRM_GRACE_MS the copy is dropped.
+ *   after CONFIRM_GRACE_MS of ACTUAL PLAYBACK - the clock starts when the
+ *   track starts, not at copy creation, so decode time never consumes the
+ *   window (v43) - the copy is dropped.
  * - STEADY phase (route confirmed, copy unmuted at the slider gain): a
  *   reroute away from the headset mutes FIRST, then re-pins; the copy
  *   recovers (unmutes) if the route returns within RECONFIRM_GRACE_MS, and
@@ -231,6 +233,14 @@ class BluetoothRinger(private val context: Context, private val source: String) 
                 runCatching { t.release() }
                 return
             }
+            // the confirm-grace clock starts at PLAYBACK, not copy creation:
+            // decode of long ringtones takes seconds (v42 retest: 6.6 s for the
+            // default alarm) and must not consume the 5 s verdict window - the
+            // v42 run's window had already expired when the track started, so
+            // the copy was judged on ~7 ms of playback. Decode time stays
+            // visible in the decode-ok log line. Reset BEFORE the listener is
+            // registered so no event can ever see a stale clock.
+            startedAt = SystemClock.elapsedRealtime()
             // pin BEFORE play (same order as the speaker copy). Boolean return
             // AND readback both logged - this is the AudioTrack routing probe.
             val pinned = runCatching { t.setPreferredDevice(device) }.getOrDefault(false)
@@ -536,7 +546,11 @@ class BluetoothRinger(private val context: Context, private val source: String) 
          */
         fun decodePcm(context: Context, uri: Uri, stopped: AtomicBoolean): PcmData {
             val beganAt = SystemClock.elapsedRealtime()
-            val raw = readSourceBounded(context.contentResolver, uri)
+            val actual = resolveReadable(context, uri)
+            if (actual != uri) {
+                Log.i(TAG, "decode: settings alias ${uri.lastPathSegment} resolved to $actual")
+            }
+            val raw = readSourceBounded(context.contentResolver, actual)
             val dataSource = object : MediaDataSource() {
                 override fun readAt(
                     position: Long,
@@ -679,6 +693,30 @@ class BluetoothRinger(private val context: Context, private val source: String) 
                 channelCount,
                 SystemClock.elapsedRealtime() - beganAt
             )
+        }
+
+        /**
+         * Settings-provider ringtone aliases (`content://settings/system/
+         * alarm_alert`, notification_sound, ringtone) REFUSE direct stream
+         * access on modern Android - openInputStream throws
+         * "Direct file access no longer supported; ringtone playback is
+         * available through android.media.Ringtone" (v42 AVD probe). The
+         * speaker MediaPlayer only plays them because its context-setData
+         * path falls back to handing the raw URI to the system media server.
+         * The app-side equivalent is to resolve the alias to the ringtone
+         * URI it points at, the way RingtoneManager does.
+         */
+        fun resolveReadable(context: Context, uri: Uri): Uri {
+            if (uri.scheme != "content" || uri.host != "settings") return uri
+            val type = when (uri.lastPathSegment) {
+                "alarm_alert" -> RingtoneManager.TYPE_ALARM
+                "notification_sound" -> RingtoneManager.TYPE_NOTIFICATION
+                "ringtone" -> RingtoneManager.TYPE_RINGTONE
+                else -> return uri
+            }
+            return runCatching { RingtoneManager.getActualDefaultRingtoneUri(context, type) }
+                .getOrNull()
+                ?: uri // fall back to the original; the read will name the error
         }
 
         /** Read the whole source through the ContentResolver, bounded. */
