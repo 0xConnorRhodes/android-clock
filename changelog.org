@@ -1,5 +1,37 @@
 #+title: clock changelog
 
+* clock: BT confirm-grace clock starts at playback; real-device verdict - dual output is a platform limitation on the Pixel 8a - v44
+<2026-11-26 Thu>
+
+v43 (built by the cold-start sweep) carried the narrow fix for the v42
+real-device failure: the 5 s confirm window is now clocked from when the
+AudioTrack actually starts playing, not from copy creation - decode of the
+default alarm took 5.7 s and had consumed the whole window before playback
+test began (v42 run judged the copy on ~7 ms of playback). The clock
+resets just before the routing listener is registered, so no event can see
+a stale clock; window length, drop reasons and guard behavior are
+unchanged.
+
+Real-device proof on the Pixel 8a + Jabra Evolve2 75 (v44, quiet test
+levels per Connor, slider 40% → gain 0.4): decode 5.7 s, pin accepted
+(boolean + readback show the Jabra), then a TRUE full window of actual
+playback - routing event at 44 ms reporting the builtin speaker, no
+further events, grace expired at 6077 ms measured from playback start.
+Identical to the v40 MediaPlayer evidence. VERDICT per the agreed test
+terms: on this Android 16 build, audio policy accepts but never honors
+per-player/per-track setPreferredDevice to a second device for a second
+USAGE_ALARM stream while the speaker copy holds the alarm strategy, for
+BOTH MediaPlayer and AudioTrack. Speaker + Bluetooth simultaneous output
+of alarm audio cannot be done with public APIs under the USAGE_ALARM
+design. The guard works exactly as designed: the speaker copy rings at
+full alarm volume regardless, the headset copy can never double onto a
+device already carrying the speaker, and Stop ends everything cleanly.
+
+The one-slider control, the decode pipeline (settings-alias resolution +
+buffered MediaDataSource) and all guard/diagnostic logging remain in place
+- if a future Android build or a relaxed brief (e.g. media-strategy copy)
+reopens the question, the retest is a two-minute ring + logcat read.
+
 * Cold-start gardening (e2e): device-protected-storage migration runs once, not every launch
 <2026-11-26 Thu>
 
