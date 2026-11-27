@@ -38,6 +38,17 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Debug builds only: flag main-thread disk IO in logcat
+        // (StrictMode) - the cold-start e2e scenario asserts on these.
+        // See the shared android learnings.
+        if (BuildConfig.DEBUG) {
+            android.os.StrictMode.setThreadPolicy(
+                android.os.StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build()
+            )
+            android.os.StrictMode.setVmPolicy(
+                android.os.StrictMode.VmPolicy.Builder().detectAll().penaltyLog().build()
+            )
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             migrateToDeviceProtectedStorage()
         }
