@@ -27,6 +27,7 @@ object Preferences {
     /** Volume % of the timer/alarm copy played to a connected Bluetooth headset. */
     const val bluetoothVolumeKey = "bluetoothVolume"
     const val presetsMigratedKey = "persistentTimersMigratedToRoom"
+    const val dpsMigratedKey = "deviceProtectedStorageMigrated"
     const val pushEndpointRegisteredKey = "syncPushEndpointRegistered"
 
 

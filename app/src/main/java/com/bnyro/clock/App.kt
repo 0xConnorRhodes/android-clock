@@ -49,11 +49,11 @@ class App : Application() {
                 android.os.StrictMode.VmPolicy.Builder().detectAll().penaltyLog().build()
             )
         }
+        Preferences.init(safeContext)
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             migrateToDeviceProtectedStorage()
         }
-
-        Preferences.init(safeContext)
 
         NotificationHelper.createStaticNotificationChannels(this)
 
@@ -108,6 +108,10 @@ class App : Application() {
         Preferences.edit { putBoolean(Preferences.presetsMigratedKey, true) }
     }
     private fun migrateToDeviceProtectedStorage() {
+        // One-time migration (cold-start gardening): without the done
+        // flag, moveDatabaseFrom listed the database directory on the
+        // main thread at every launch (StrictMode DiskReadViolation).
+        if (Preferences.instance.getBoolean(Preferences.dpsMigratedKey, false)) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             val dbName = "app_database"
             val prefName = "${packageName}_preferences"
@@ -118,5 +122,6 @@ class App : Application() {
                 safeContext.moveSharedPreferencesFrom(this, prefName)
             }
         }
+        Preferences.edit { putBoolean(Preferences.dpsMigratedKey, true) }
     }
 }
