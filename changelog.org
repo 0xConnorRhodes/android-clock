@@ -1,5 +1,14 @@
 #+title: clock changelog
 
+* Cold-start gardening (e2e): device-protected-storage migration runs once, not every launch
+<2026-11-26 Thu>
+
+The cold-start e2e scenario caught migrateToDeviceProtectedStorage
+listing the database directory on the main thread at every launch
+(moveDatabaseFrom). The migration is now gated behind a
+SharedPreferences done flag and runs only on the first launch
+after install or upgrade.
+
 * Cold-start gardening: alarm picker no longer blocks the main thread on a database read
 <2026-11-26 Thu>
 
