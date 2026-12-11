@@ -1,6 +1,6 @@
 #+title: clock changelog
 
-* clock: timers created by remote command vibrate by default; telemetry credentials move to Settings
+* clock: timers created by remote command vibrate by default; telemetry credentials move to Settings (v46)
 
 Timers created through the remote command path now vibrate when they
 ring, matching what most people expect from a timer they cannot see
