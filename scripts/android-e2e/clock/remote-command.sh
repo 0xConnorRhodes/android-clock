@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# clock: remote commands via the launcher app intent path (v29).
+# clock: remote commands via the launcher app intent path.
 #
 # Fires the EXACT intent spec the launcher's `intent` gadget command
-# builds (docs/launcher-intents.md): explicit component
-# <pkg>/.remote.RemoteCommandActivity, custom action, `cmd` string extra.
-# am start from adb is the stand-in for the launcher's direct start (same
-# startActivity call, same extras). The phone applies each command as a
-# local write (identical to a UI tap), so the assertion surface is the
-# app's own UI + the projected services.
+# builds (docs/launcher-intents.md): a broadcast to the explicit
+# component <pkg>/.remote.RemoteCommandReceiver, custom action, `cmd`
+# string extra. (Through v32 the front door was a translucent activity;
+# since v33 it is this exported receiver, so nothing comes to the
+# foreground.) am broadcast from adb is the stand-in for the launcher's
+# broadcast (same intent, same extras). The phone applies each command
+# as a local write (identical to a UI tap), so the assertion surface is
+# the app's own UI + the projected services.
 #
 # Covers: timer_create (rings in ~an hour; the running-timer notification
 # breaks uiautomator dumps, so asserts go through dumpsys notification +
@@ -50,14 +52,14 @@ dismiss_pager() {
     e2e_wait_text "Alarm" 20
 }
 
-# The activity class lives under the manifest namespace (com.bnyro.clock),
+# The receiver class lives under the manifest namespace (com.bnyro.clock),
 # NOT the runtime applicationId (debug builds carry the .debug suffix) -
 # an explicit component must pair the runtime package with the full class.
 # The JSON goes as ONE device-side command string with the payload in
 # single quotes: adb shell re-quotes arguments, and bare double quotes
 # would be stripped by the device shell (leaving unquoted, lossy "JSON").
 fire_cmd() { # cmd JSON -> fires exactly what the launcher fires
-    adb_e shell "am start -n $PKG/com.bnyro.clock.remote.RemoteCommandActivity \
+    adb_e shell "am broadcast -n $PKG/com.bnyro.clock.remote.RemoteCommandReceiver \
         -a com.bnyro.clock.remote.COMMAND --es cmd '$1'" >/dev/null
     sleep 1
 }
@@ -120,6 +122,9 @@ note "8s timer rang locally (state=ringing) - countdown ran"
 [ "$TEA_VIBRATE" = "1" ] || { echo "scenario: remote timer did not default vibrate on (vibrate: $TEA_VIBRATE)" >&2; exit 1; }
 [ "$MUTED_VIBRATE" = "0" ] || { echo "scenario: explicit vibrate:false was not honored (vibrate: $MUTED_VIBRATE)" >&2; exit 1; }
 note "remote timers vibrate by default; explicit vibrate:false honored"
+# remove the muted timer so the single-timer Room assert below holds
+fire_cmd '{"action":"timer_cancel","id":"e2e muted"}'
+sleep 1
 adb_e shell input keyevent KEYCODE_VOLUME_DOWN >/dev/null 2>&1 || true  # hush the ring
 stop_timer_service() { adb_e shell am force-stop "$PKG" >/dev/null; }
 stop_timer_service; sleep 1
@@ -128,7 +133,7 @@ fire_cmd '{"action":"timer_cancel","id":"e2e chime"}'
 sleep 2
 # the timer screen shows the countdown card (screenshot: the ticking
 # chronometer keeps uiautomator from idling - dumps are unreliable here)
-e2e_launch "$PKG"   # bring the app forward over the trampoline
+e2e_launch "$PKG"   # bring the app forward to check the timer screen
 dismiss_pager
 i=0
 until e2e_text_on_screen "Timer"; do
