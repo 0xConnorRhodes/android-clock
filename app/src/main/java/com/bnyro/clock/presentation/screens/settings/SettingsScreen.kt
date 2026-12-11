@@ -95,6 +95,7 @@ fun SettingsScreen(
     }
     var showLeadDialog by remember { mutableStateOf(false) }
     var showTelemetryDialog by remember { mutableStateOf(false) }
+    var showSyncUrlDialog by remember { mutableStateOf(false) }
     var preAlarmLeadMinutes by remember {
         mutableIntStateOf(
             Preferences.instance.getInt(
@@ -379,7 +380,7 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.surfaceVariant
             )
 
-            // fork divergence: sync with api.example.invalid/clock
+            // fork divergence: sync with the clock sync API
             SettingsCategory(stringResource(R.string.sync))
             val syncState by produceState<SyncState?>(initialValue = null, producer = {
                 (context.applicationContext as App).container.syncDao.stateStream().collect { value = it }
@@ -403,6 +404,13 @@ fun SettingsScreen(
                 imageVector = Icons.Rounded.Sync
             ) {
                 showTelemetryDialog = true
+            }
+            IconPreference(
+                title = stringResource(R.string.sync_server_url),
+                summary = stringResource(R.string.sync_server_url_summary),
+                imageVector = Icons.Rounded.Sync
+            ) {
+                showSyncUrlDialog = true
             }
 
             HorizontalDivider(
@@ -465,6 +473,34 @@ fun SettingsScreen(
                 preAlarmLeadMinutes = it
                 Preferences.edit { putInt(Preferences.preAlarmLeadMinutesKey, it) }
                 showLeadDialog = false
+            }
+        )
+    }
+    if (showSyncUrlDialog) {
+        var syncUrl by remember { mutableStateOf(Preferences.syncBaseUrl) }
+        AlertDialog(
+            onDismissRequest = { showSyncUrlDialog = false },
+            title = { Text(stringResource(R.string.sync_server_url)) },
+            text = {
+                OutlinedTextField(
+                    value = syncUrl,
+                    onValueChange = { syncUrl = it },
+                    label = { Text(stringResource(R.string.sync_server_url)) },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    Preferences.edit { putString(Preferences.syncBaseUrlKey, syncUrl.trim()) }
+                    showSyncUrlDialog = false
+                }) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSyncUrlDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
         )
     }

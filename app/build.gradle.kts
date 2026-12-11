@@ -148,6 +148,6 @@ dependencies {
 
     implementation(libs.kotlinx.serialization.json)
 
-    // Sync with api.example.invalid/clock (see sync/ package)
+    // Sync with the clock sync API (see sync/ package)
     implementation(libs.work.runtime.ktx)
 }

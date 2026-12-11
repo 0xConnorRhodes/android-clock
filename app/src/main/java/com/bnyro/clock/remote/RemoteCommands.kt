@@ -30,7 +30,7 @@ class RemoteCommandException(message: String) : Exception(message)
  * same write path a UI tap takes: repositories stamp + mark dirty, the
  * timer/stopwatch services project the change, and the next sync pushes
  * it to the server. This replaced the old trigger route (REST writes on
- * api.example.invalid/clock + the UnifiedPush wake).
+ * the sync API + the UnifiedPush wake).
  *
  * Every command returns Unit or throws [RemoteCommandException]; the
  * caller shows the raw reason. Identifiers (timer/alarm uuid, stopwatch

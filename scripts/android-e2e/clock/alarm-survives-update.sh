@@ -20,16 +20,11 @@ note "testing installed package $PKG"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 START_TS="$(date -u +%Y-%m-%dT%H:%M:%S)"
 
-# CouchDB creds for telemetry assertions (same file the APK gets them from)
-read -r COUCH_USER COUCH_PASS < <(python3 - "$REPO/app/build.gradle.kts" <<'PY'
-import re, sys
-t = open(sys.argv[1]).read()
-u = re.search(r'COUCH_USER",\s*"\\?"([^"\\]+)', t)
-p = re.search(r'COUCH_PASSWORD",\s*"\\?"([^"\\]+)', t)
-print((u.group(1) if u else ""), (p.group(1) if p else ""))
-PY
-)
-[ -n "$COUCH_USER" ] && [ -n "$COUCH_PASS" ] || { echo "scenario: could not parse couch creds" >&2; exit 1; }
+# Telemetry assertions query CouchDB as the scoped telemetry user.
+# The rig supplies COUCH_URL / COUCH_PASS in the environment (COUCH_USER
+# may override the user); the same credentials are entered into the app
+# itself through its Settings UI (telemetry-setup.sh).
+. "$(dirname "${BASH_SOURCE[0]}")/telemetry-setup.sh"
 
 wait_telemetry() { # TYPE PY_EXPR TIMEOUT_S - PY_EXPR over doc d (payload = p)
     local type="$1" expr="$2" timeout="${3:-40}" waited=0
@@ -37,7 +32,7 @@ wait_telemetry() { # TYPE PY_EXPR TIMEOUT_S - PY_EXPR over doc d (payload = p)
         if curl -s -m 10 -u "$COUCH_USER:$COUCH_PASS" \
             -H 'Content-Type: application/json' \
             -d '{"selector":{"device":"e2e-clock","type":"'"$type"'","ts":{"$gte":"'"$START_TS"'"}},"limit":20}' \
-            https://db.example.invalid/the telemetry database/_find \
+            "$COUCH_URL/the telemetry database/_find" \
             | TYPE="$type" EXPR="$expr" python3 -c '
 import os, sys, json
 docs = json.load(sys.stdin).get("docs", [])
@@ -104,6 +99,10 @@ while [ "$i" -lt 6 ]; do
     fi
 done
 sleep 3
+# enter the telemetry credentials through the Settings UI: the once-only
+# setup. They must survive the package update below without re-entry -
+# that is part of what this scenario now proves.
+seed_telemetry_credentials
 adb_e shell am force-stop "$PKG"
 sleep 1
 

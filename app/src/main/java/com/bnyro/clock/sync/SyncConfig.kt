@@ -1,13 +1,16 @@
 package com.bnyro.clock.sync
 
 import com.bnyro.clock.BuildConfig
+import com.bnyro.clock.util.Preferences
 
 /**
- * Sync settings baked in at build time. This is a personal APK, so there is
- * no in-app setup. Contract: apps/api-example-com/docs/clock-sync-protocol.md.
+ * Sync settings. The sync server's base URL is entered once in Settings
+ * and read from [Preferences]: no server address is baked into the build,
+ * and sync stays off until a URL is set.
  */
 object SyncConfig {
-    const val BASE_URL = "https://api.example.invalid/clock"
+    /** Base URL of the sync API from Settings; empty until it is set. */
+    fun baseUrl(): String = Preferences.syncBaseUrl.trimEnd('/')
 
     /** Low-privilege token that only unlocks the /clock routes
      *  (entered once in Settings, stored on the device). */

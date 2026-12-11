@@ -26,6 +26,11 @@ object Preferences {
     const val presetsMigratedKey = "persistentTimersMigratedToRoom"
     const val dpsMigratedKey = "deviceProtectedStorageMigrated"
     const val pushEndpointRegisteredKey = "syncPushEndpointRegistered"
+    const val syncBaseUrlKey = "syncBaseUrl"
+
+    /** Sync server base URL, entered once in Settings; empty until set. */
+    val syncBaseUrl: String
+        get() = instance.getString(syncBaseUrlKey, "") ?: ""
 
 
     fun init(context: Context) {

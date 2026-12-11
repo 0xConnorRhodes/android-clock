@@ -13,7 +13,9 @@ object SyncApi {
     fun sync(body: JSONObject): JSONObject = request("POST", "/sync", body)
 
     private fun request(method: String, path: String, body: JSONObject?): JSONObject {
-        val connection = URL(SyncConfig.BASE_URL + path).openConnection() as HttpURLConnection
+        val base = SyncConfig.baseUrl()
+        if (base.isEmpty()) throw IOException("sync server URL is not set in Settings")
+        val connection = URL(base + path).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method
             connection.connectTimeout = SyncConfig.CONNECT_TIMEOUT_MS

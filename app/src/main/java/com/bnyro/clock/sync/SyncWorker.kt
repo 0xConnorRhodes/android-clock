@@ -33,6 +33,9 @@ import java.util.concurrent.TimeUnit
 class SyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        // No sync server URL entered yet (Settings): sync is off, and an
+        // unconfigured install must not record a bogus error state.
+        if (SyncConfig.baseUrl().isEmpty()) return@withContext Result.success()
         runCatching { Runner.sync(applicationContext) }
             .fold({
                 Result.success()

@@ -11,7 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Room rows <-> wire docs (apps/api-example-com/docs/clock-sync-protocol.md).
+ * Room rows <-> wire docs for the clock sync protocol.
  * Measured instants (stopwatch `startedAt`) are converted between local and
  * server time here; see [SyncClock] for why nominal instants are not.
  */

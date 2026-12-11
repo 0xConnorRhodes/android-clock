@@ -7,7 +7,7 @@ import kotlin.math.max
 /*
  * Fork divergence: state that upstream kept only in memory (running timers, the stopwatch)
  * or in SharedPreferences (timer presets), persisted so it survives process death and can be
- * synced with api.example.invalid/clock. Wire format: apps/api-example-com/docs/clock-sync-protocol.md.
+ * synced with the clock sync API (wire format defined by the sync protocol).
  *
  * Instants in these rows are LOCAL wall-clock epoch ms; sync/SyncDocs converts them to server time
  * at the wire boundary. `updatedAt` is the exception: it is always server time (the LWW key).

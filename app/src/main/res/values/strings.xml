@@ -302,7 +302,7 @@
     <string name="widget_time_zone">Time zone: %1$s</string>
     <string name="widget_system_time_zone">System time zone</string>
     <string name="widget_clock_face">Clock face: %1$s</string>
-    <!-- sync with api.example.invalid/clock (fork divergence) -->
+    <!-- sync with the clock sync API (fork divergence) -->
     <string name="sync">Sync</string>
     <string name="sync_channel">Sync</string>
     <string name="remote_commands_channel">Remote commands</string>
@@ -318,6 +318,8 @@
     <string name="telemetry_url">CouchDB URL</string>
     <string name="telemetry_username">Username</string>
     <string name="telemetry_password">Password</string>
+    <string name="sync_server_url">Sync server URL</string>
+    <string name="sync_server_url_summary">Base URL of the sync server, entered once; sync is off until it is set</string>
     <string name="sync_push_registered">Real-time push: registered</string>
     <string name="sync_push_missing">Real-time push: not registered (install ntfy)</string>
     <string name="missed_timer">Timer missed</string>

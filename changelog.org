@@ -15,6 +15,13 @@ Settings, Telemetry credentials. They are stored encrypted on the
 device and stay in place when the app updates. Until they are
 entered, telemetry is off and the app sends nothing.
 
+Sync no longer has the server address built into the app either.
+The base URL is entered once under Settings, Sync server URL, and
+stays in place when the app updates; until it is entered, sync is
+off. After updating to this version, enter the sync server URL and
+the telemetry credentials once; both are in the Bitwarden item
+"Android Clock".
+
 * clock: dual-output feature removed - speaker-only ringing restored (v45)
 <2026-11-27 Fri>
 
@@ -525,7 +532,7 @@ FAB/Lap/Stop coverage).
 * clock: remote commands arrive as the launcher intents; UnifiedPush wake retired; v29
 <2026-11-14 Sat>
 
-the agent's clock commands no longer touch api.example.invalid. The phone
+the agent's clock commands no longer touch the sync API. The phone
 now exposes one exported translucent command activity
 (`.remote.RemoteCommandActivity`, custom action
 =com.bnyro.clock.remote.COMMAND=, one =cmd= string extra holding the JSON
@@ -655,8 +662,8 @@ live activity. Default remains first-started on top, later ones appended.
 * clock: multiple simultaneous stopwatches with optional names; sync + UI; v21
 <2026-11-08 Sat>
 
-Stopwatches are no longer a singleton. The API (`api.example.invalid/clock`,
-wire contract in its docs/clock-sync-protocol.md) now keeps one stopwatch doc
+Stopwatches are no longer a singleton. The sync API (wire contract
+in its protocol doc) now keeps one stopwatch doc
 per stopwatch: `POST /clock/stopwatches {label?}` starts a new one (naming is
 optional), `GET /clock/stopwatches` lists them with `elapsedMs`, and
 `/clock/stopwatches/{ref}/{start|pause|resume|lap|reset|stop}` acts by id or
