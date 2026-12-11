@@ -102,6 +102,16 @@ class RemoteCommandsTest {
     }
 
     @Test
+    fun `timer create vibrates by default and honors an explicit vibrate flag`() = runBlocking {
+        exec("""{"action":"timer_create","seconds":90,"label":"defaulted"}""")
+        assertTrue(container.timerRepository.getActive().single { it.label == "defaulted" }.vibrate)
+        exec("""{"action":"timer_create","seconds":90,"label":"muted","vibrate":false}""")
+        assertFalse(container.timerRepository.getActive().single { it.label == "muted" }.vibrate)
+        exec("""{"action":"timer_create","seconds":90,"label":"explicit","vibrate":true}""")
+        assertTrue(container.timerRepository.getActive().single { it.label == "explicit" }.vibrate)
+    }
+
+    @Test
     fun `timer mutations resolve by label prefix`() = runBlocking {
         exec("""{"action":"timer_create","seconds":300,"label":"pasta water"}""")
         exec("""{"action":"timer_create","seconds":600,"label":"tea"}""")

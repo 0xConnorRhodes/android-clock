@@ -41,14 +41,28 @@ object Telemetry {
     private var session = newId()
 
     fun init(context: Context) {
-        endpoint = "${BuildConfig.COUCH_URL.trimEnd('/')}/$DB_NAME"
+        refresh(context)
+        if (started.compareAndSet(false, true)) thread.start()
+        // no network here: App.onCreate calls this on the main thread.
+    }
+
+    /** (Re)load the scoped CouchDB credentials entered once in
+     *  Settings. No credentials entered means telemetry stays off:
+     *  no endpoint, no network, events are dropped in [event].
+     *  The database itself is provisioned server-side for the
+     *  scoped user; the app never creates it. */
+    fun refresh(context: Context) {
+        val creds = TelemetryCredentialsStore.create(context).load()
+        if (creds == null) {
+            endpoint = null
+            authHeader = ""
+            return
+        }
+        endpoint = "${creds.url.trimEnd('/')}/$DB_NAME"
         authHeader = "Basic " + android.util.Base64.encodeToString(
-            "${BuildConfig.COUCH_USER}:${BuildConfig.COUCH_PASSWORD}".toByteArray(),
+            "${creds.username}:${creds.password}".toByteArray(),
             android.util.Base64.NO_WRAP
         )
-        if (started.compareAndSet(false, true)) thread.start()
-        // no network here: App.onCreate calls this on the main thread. The DB is created
-        // lazily by the telemetry thread (ensureDb on the first 404).
     }
 
     fun event(type: String, payload: Map<String, Any?> = emptyMap()) {
@@ -79,14 +93,9 @@ object Telemetry {
             while (batch.size < MAX_BATCH) queue.poll()?.let { batch.add(it) } ?: break
             if (batch.isEmpty()) return
             if (!postBulk(ep, batch)) {
-                ensureDb(ep)
                 batch.forEach { post(ep, docFrom(it)) }
             }
         }
-    }
-
-    private fun ensureDb(ep: String) {
-        request("PUT", ep, null) { code, _ -> Log.i(TAG, "ensureDb $code") }
     }
 
     private fun docFrom(event: Pair<String, JSONObject?>): JSONObject =

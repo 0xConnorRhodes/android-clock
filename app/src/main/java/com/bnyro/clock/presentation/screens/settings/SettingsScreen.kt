@@ -18,6 +18,13 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.bnyro.clock.telemetry.Telemetry
+import com.bnyro.clock.telemetry.TelemetryCredentials
+import com.bnyro.clock.telemetry.TelemetryCredentialsStore
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -87,6 +94,7 @@ fun SettingsScreen(
         )
     }
     var showLeadDialog by remember { mutableStateOf(false) }
+    var showTelemetryDialog by remember { mutableStateOf(false) }
     var preAlarmLeadMinutes by remember {
         mutableIntStateOf(
             Preferences.instance.getInt(
@@ -389,6 +397,13 @@ fun SettingsScreen(
             ) {
                 SyncWorker.request(context, expedited = true)
             }
+            IconPreference(
+                title = stringResource(R.string.telemetry_credentials),
+                summary = stringResource(R.string.telemetry_credentials_summary),
+                imageVector = Icons.Rounded.Sync
+            ) {
+                showTelemetryDialog = true
+            }
 
             HorizontalDivider(
                 modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
@@ -450,6 +465,60 @@ fun SettingsScreen(
                 preAlarmLeadMinutes = it
                 Preferences.edit { putInt(Preferences.preAlarmLeadMinutesKey, it) }
                 showLeadDialog = false
+            }
+        )
+    }
+    if (showTelemetryDialog) {
+        val store = remember { TelemetryCredentialsStore.create(context) }
+        var couchUrl by remember { mutableStateOf(store.url()) }
+        var couchUser by remember { mutableStateOf(store.username()) }
+        var couchPassword by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showTelemetryDialog = false },
+            title = { Text(stringResource(R.string.telemetry_credentials)) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = couchUrl,
+                        onValueChange = { couchUrl = it },
+                        label = { Text(stringResource(R.string.telemetry_url)) },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = couchUser,
+                        onValueChange = { couchUser = it },
+                        label = { Text(stringResource(R.string.telemetry_username)) },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = couchPassword,
+                        onValueChange = { couchPassword = it },
+                        label = { Text(stringResource(R.string.telemetry_password)) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    // A blank password field keeps the stored password:
+                    // the stored value is never shown, so re-saving the
+                    // URL or username must not wipe it.
+                    val existing = store.load()
+                    val password = couchPassword.ifEmpty { existing?.password.orEmpty() }
+                    if (couchUrl.isNotBlank() && couchUser.isNotBlank() && password.isNotEmpty()) {
+                        store.save(TelemetryCredentials(couchUrl, couchUser, password))
+                        Telemetry.refresh(context)
+                    }
+                    showTelemetryDialog = false
+                }) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTelemetryDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
         )
     }

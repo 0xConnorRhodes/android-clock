@@ -43,6 +43,9 @@ android {
         // as -Papp.sourceHash. Baked into the APK so the release script can
         // verify the built APK matches the source it was invoked against
         // (see read_apk_source_hash). Defaults to "dev" for local builds.
+        // Telemetry CouchDB credentials are NOT baked into the build:
+        // the scoped per-app CouchDB user is entered once in Settings
+        // and stored Keystore-encrypted (see telemetry/TelemetryCredentials.kt).
 
         buildConfigField(
             "String",

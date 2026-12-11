@@ -1,5 +1,20 @@
 #+title: clock changelog
 
+* clock: timers created by remote command vibrate by default; telemetry credentials move to Settings
+
+Timers created through the remote command path now vibrate when they
+ring, matching what most people expect from a timer they cannot see
+being created. A remote command can still turn vibration off for one
+timer by sending "vibrate": false, and the vibration switch on each
+timer in the app still works as before.
+
+Telemetry no longer carries a database password baked into the app.
+It uses its own limited database account, which can only reach the
+telemetry database, and the account details are entered once under
+Settings, Telemetry credentials. They are stored encrypted on the
+device and stay in place when the app updates. Until they are
+entered, telemetry is off and the app sends nothing.
+
 * clock: dual-output feature removed - speaker-only ringing restored (v45)
 <2026-11-27 Fri>
 

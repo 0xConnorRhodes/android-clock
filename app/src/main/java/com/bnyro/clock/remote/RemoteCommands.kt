@@ -235,6 +235,9 @@ object RemoteCommands {
                 state = if (start) TimerStates.RUNNING else TimerStates.PAUSED,
                 endsAt = endsAt,
                 remainingMs = if (start) null else durationMs,
+                // Remote-created timers vibrate by default; an explicit
+                // "vibrate": false in the command JSON turns it off.
+                vibrate = cmd.optBoolean("vibrate", true),
                 updatedAt = SyncClock.now(),
             ),
         )
