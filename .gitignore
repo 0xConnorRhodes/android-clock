@@ -16,3 +16,6 @@ local.properties
 # OS
 .DS_Store
 Thumbs.db
+
+# ggshield scan cache
+.cache_ggshield

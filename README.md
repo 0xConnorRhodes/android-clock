@@ -1,3 +1,16 @@
+# Clock (Connor's fork of Clock You)
+
+Fork of [you-apps/ClockYou](https://github.com/you-apps/ClockYou) with
+personal additions: speaker-only ringing, sync of alarms, stopwatches,
+presets, and world clocks through a personal sync API, remote commands
+from the launcher, and telemetry to a personal database. GPL v3, the
+same license as upstream (see LICENSE). This is a private estate repo;
+no public edition is published from here.
+
+The upstream README follows.
+
+---
+
 > [!IMPORTANT]
 > My ssd broke so everything will be kind of slow for now on here :(
 
