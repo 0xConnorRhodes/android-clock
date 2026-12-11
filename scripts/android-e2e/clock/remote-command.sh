@@ -93,6 +93,11 @@ i=0
 # let the 8s timer expire on its own, then verify the ring in Room: state
 # running -> ringing is the app's own countdown landing (local ring proof)
 sleep 10
+# an explicit "vibrate": false on the remote path must stay muted, and
+# the defaulted timer above must carry vibrate on (asserted from the
+# same Room pull below)
+fire_cmd '{"action":"timer_create","seconds":3600,"label":"e2e muted","vibrate":false}'
+sleep 1
 TMPCHIME=$(mktemp -d)
 adb_e pull "/data/user_de/0/$PKG/databases/com.bnyro.clock" "$TMPCHIME/db" >/dev/null 2>&1 || true
 adb_e pull "/data/user_de/0/$PKG/databases/com.bnyro.clock-wal" "$TMPCHIME/db-wal" >/dev/null 2>&1 || true
@@ -100,13 +105,21 @@ CHIME_STATE=$(python3 - "$TMPCHIME" <<'PY'
 import sqlite3, sys, glob
 files = glob.glob(sys.argv[1] + "/db*")
 con = sqlite3.connect(files[0])
-rows = con.execute("select state from timers where label = 'e2e chime'").fetchall()
-print(rows[0][0] if rows else "none")
+def one(q):
+    rows = con.execute(q).fetchall()
+    return rows[0][0] if rows else "none"
+print(one("select state from timers where label = 'e2e chime'"),
+      one("select vibrate from timers where label = 'e2e tea'"),
+      one("select vibrate from timers where label = 'e2e muted'"))
 PY
 )
+read -r CHIME_STATE TEA_VIBRATE MUTED_VIBRATE <<< "$CHIME_STATE"
 rm -rf "$TMPCHIME"
 [ "$CHIME_STATE" = "ringing" ] || { echo "scenario: 8s timer did not ring locally (state: $CHIME_STATE)" >&2; exit 1; }
 note "8s timer rang locally (state=ringing) - countdown ran"
+[ "$TEA_VIBRATE" = "1" ] || { echo "scenario: remote timer did not default vibrate on (vibrate: $TEA_VIBRATE)" >&2; exit 1; }
+[ "$MUTED_VIBRATE" = "0" ] || { echo "scenario: explicit vibrate:false was not honored (vibrate: $MUTED_VIBRATE)" >&2; exit 1; }
+note "remote timers vibrate by default; explicit vibrate:false honored"
 adb_e shell input keyevent KEYCODE_VOLUME_DOWN >/dev/null 2>&1 || true  # hush the ring
 stop_timer_service() { adb_e shell am force-stop "$PKG" >/dev/null; }
 stop_timer_service; sleep 1
