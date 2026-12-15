@@ -5,11 +5,14 @@
 # Credentials come from the environment:
 #   COUCH_URL   base URL of the CouchDB server (no default: no server
 #               address is baked into this repo)
+#   COUCH_DB    telemetry database name (no default: no database name
+#               is baked into this repo either)
 #   COUCH_USER  telemetry username (the scoped telemetry user; no default)
 #   COUCH_PASS  telemetry password
 # Source AFTER lib.sh, with $PKG resolved and note() defined.
 : "${COUCH_URL:?set COUCH_URL to the CouchDB base URL for telemetry assertions}"
-COUCH_USER="${COUCH_USER:?set COUCH_USER to the scoped telemetry user username}"
+: "${COUCH_USER:?set COUCH_USER to the scoped telemetry user username}"
+: "${COUCH_DB:?set COUCH_DB to the telemetry database name}"
 : "${COUCH_PASS:?set COUCH_PASS to the scoped telemetry user password}"
 
 seed_telemetry_credentials() {

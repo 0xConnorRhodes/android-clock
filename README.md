@@ -1,95 +1,90 @@
-# Clock (Connor's fork of Clock You)
+# Clock
 
-Fork of [you-apps/ClockYou](https://github.com/you-apps/ClockYou) with
-personal additions: speaker-only ringing, sync of alarms, stopwatches,
-presets, and world clocks through a personal sync API, remote commands
-from the launcher, and telemetry to a personal database. GPL v3, the
-same license as upstream (see LICENSE). This is a private estate repo;
-no public edition is published from here.
+A clock app for Android: alarms, timers, a stopwatch, and a world
+clock, in Material Design 3. Kotlin and Jetpack Compose on Room.
 
-The upstream README follows.
+It began as a fork of Clock You and adds features the upstream app
+does not have: speaker-only ringing, sync of timers and alarms across
+devices through a sync API of your own, remote commands, and optional
+telemetry. See the inspired-by note at the bottom of this file and the
+licence.
 
----
+## Functions
 
-> [!IMPORTANT]
-> My ssd broke so everything will be kind of slow for now on here :(
+- **Alarms**: one-shot and repeating alarms with a pre-alarm lead
+  notification, per-alarm ringtime window, snooze, and volume-button
+  behavior options. Alarms re-anchor on the pending occurrence, and
+  the schedule survives reboots and app updates.
+- **Timers**: multiple parallel timers with presets, pause and resume,
+  vibration toggle per timer, and a "missed timer" notification if a
+  timer expires while the process is dead. Timers are app-local: they
+  are created, counted down, and rung entirely on the device.
+- **Stopwatch**: lap times, a tap-anywhere ring start/pause surface
+  with an interior glow that blooms from the tap point, and a large
+  chronometer on the notification shade card.
+- **World clock**: multiple time zones with sort order.
+- **Speaker-only ringing**: alarms, timers, and ringtone previews are
+  forced to the phone's built-in speaker with `MediaPlayer
+  setPreferredDevice`, so a connected Bluetooth headset never captures
+  the ring.
+- **Sync (optional)**: alarms, stopwatches, presets, world clocks, and
+  alarm occurrences sync through a sync API you configure, local-first
+  (offline state is the truth and catches up when online;
+  last-writer-wins with tombstones, one round trip per sync through
+  WorkManager). Off until you configure it.
+- **Remote commands (optional)**: an exported broadcast receiver
+  applies timer, alarm, stopwatch, and sync commands fired by another
+  app (create, pause, resume, cancel, lap, and more). The receiver is
+  guarded by a signature-level permission, so only apps signed with
+  the same key can deliver a command.
+- **Telemetry (optional, off by default)**: app events are queued
+  locally and posted in batches to a CouchDB database you configure.
+  Nothing is sent until the credentials are entered.
 
-<!-- ---------- Header ---------- -->
-<div align="center">
-  <img width="200" height="200" src="fastlane/metadata/android/en-US/images/icon.png">
-  <h1>Clock You</h1>
-  <p>Privacy focused clock app built with MD3.</p>
+## Server settings
 
-<!-- ---------- Badges ---------- -->
-  <div align="center">
-    <img alt="License" src="https://img.shields.io/github/license/you-apps/ClockYou?color=c3e7ff&style=flat-square">
-    <img alt="Downloads" src="https://img.shields.io/github/downloads/you-apps/ClockYou/total.svg?color=c3e7ff&style=flat-square">
-    <img alt="Last commit" src="https://img.shields.io/github/last-commit/you-apps/ClockYou?color=c3e7ff&style=flat-square">
-    <img alt="Repo size" src="https://img.shields.io/github/repo-size/you-apps/ClockYou?color=c3e7ff&style=flat-square">
-    <img alt="Stars" src="https://img.shields.io/github/stars/you-apps/ClockYou?color=c3e7ff&style=flat-square">
-    <br>
-  </div>
-</div>
+Everything the app talks to is user-entered on device (Settings) and
+nothing is baked into the build:
 
-<!-- ---------- Description ---------- -->
-## Features
+- **Sync server**: base URL and API token, entered in the Settings
+  Sync entry. The token is stored Keystore-encrypted on the device;
+  the URL is a plain preference. Sync runs once both are set and stays
+  off until then.
+- **Telemetry (CouchDB)**: server URL, database name, username, and
+  password, entered in the Settings Telemetry entry. The password is
+  stored Keystore-encrypted at rest. Telemetry runs once every field
+  is set and stays off until then.
+- **Remote commands**: no configuration; the receiver is protected by
+  the signature-level permission.
 
-- [x] Material Design 3 (You)
-- [x] Dark and light theme
-- [x] Integrated clock, alarm, timer and stopwatch
-- [x] Convenient user interface
-- [x] Written in Jetpack Compose 
+Settings persist across app updates (same applicationId and signing
+key).
 
-<!-- ---------- Download ---------- -->
-## Download
+## Build
 
-<div align="center">
-  <table border="0" cellpadding="0" cellspacing="0" style="border: none; border-collapse: collapse;">
-    <tr style="border: none;">
-      <td style="border: none; padding-right: 15px; vertical-align: middle;">
-        <a href="https://f-droid.org/packages/com.bnyro.clock/">
-          <img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="80" />
-        </a>
-      </td>
-      <td style="border: none; padding-left: 15px; padding-right: 15px; vertical-align: middle;">
-        <a href="https://apt.izzysoft.de/fdroid/index/apk/com.bnyro.clock">
-          <img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" alt="Get it on IzzyOnDroid" height="80" />
-        </a>
-      </td>
-      <td style="border: none; padding-left: 15px; padding-right: 15px; vertical-align: middle;">
-        <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/you-apps/ClockYou">
-          <img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54" />
-        </a>
-      </td>
-      <td style="border: none; padding-left: 15px; vertical-align: middle;">
-        <a href="https://github.com/you-apps/ClockYou/releases">
-          <img src="ghbadge.png" alt="Get it on GitHub" height="80" />
-        </a>
-      </td>
-    </tr>
-  </table>
-</div>
+Needs JDK 21 and an Android SDK (platforms 35 to 37, build-tools
+35.0.0/36.0.0; AGP 9.x, Gradle wrapper 9.6.1). With Nix, `nix-shell`
+in this repo provides the pinned JDK and SDK; otherwise point
+`ANDROID_HOME` at your SDK and use your own JDK 21.
 
-<!-- ---------- Contribution ---------- -->
-## Feedback and contributions
-***All contributions are very welcome!***
+```
+./gradlew :app:assembleDebug          # debug build (applicationId com.bnyro.clock.debug)
+./gradlew :app:assembleRelease        # release build, debug-signed (applicationId com.bnyro.clock)
+./gradlew :app:testDebugUnitTest      # JVM unit tests (Robolectric where framework bits are needed)
+```
 
-* Feel free to join the [Matrix room](https://matrix.to/#/#you-apps:matrix.org) for discussions about the app.
-* Bug reports and feature requests can be submitted [here](https://github.com/you-apps/ClockYou/issues) (please make sure to fill out all the requested information properly!).
-* If you are a developer and wish to contribute to the app, please **fork** the project and submit a [**pull request**](https://help.github.com/articles/about-pull-requests/).
+The version lives in a gitignored `version.properties`
+(`versionCode=N` / `versionName=N`) read at configure time; fresh
+checkouts default to version 1. The e2e scenarios under
+`scripts/android-e2e/` drive the built APK on an emulator or device;
+their credentials come from the environment, never from the repo.
 
-## Translation
+## Licence
 
-<a href="https://hosted.weblate.org/projects/you-apps/clock-you/">
-  <img src="https://hosted.weblate.org/widgets/you-apps/-/clock-you/287x66-grey.png" alt="Translation status" />
-</a>
+GPL-3.0. See [LICENSE](LICENSE).
 
-## Credits
+## Inspired by
 
-* Icon design by [M00NJ](https://github.com/M00NJ)
-* Created by [You-Apps](https://github.com/you-apps)
-* Maintained by [Elektron](https://github.com/Elektron123)
-
-## License
-
-Clock You is licensed under the [**GNU General Public License**](https://www.gnu.org/licenses/gpl.html): You can use, study and share it as you want.
+This project began as a fork of
+[Clock You](https://github.com/you-apps/ClockYou) and keeps its
+GPL-3.0 licence; the upstream project is well worth a look.

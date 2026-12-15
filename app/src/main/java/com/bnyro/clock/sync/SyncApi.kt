@@ -20,7 +20,7 @@ object SyncApi {
             connection.requestMethod = method
             connection.connectTimeout = SyncConfig.CONNECT_TIMEOUT_MS
             connection.readTimeout = SyncConfig.READ_TIMEOUT_MS
-            connection.setRequestProperty(SyncConfig.TOKEN_HEADER, SyncConfig.CLOCK_TOKEN)
+            connection.setRequestProperty(SyncConfig.TOKEN_HEADER, SyncConfig.token())
             connection.setRequestProperty("Accept", "application/json")
             if (body != null) {
                 connection.doOutput = true

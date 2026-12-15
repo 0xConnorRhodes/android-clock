@@ -7,6 +7,10 @@ captures/
 # Local config
 local.properties
 
+# Release version stamp: machine-local build state (the release tool
+# stamps it; the build reads it at configure time).
+version.properties
+
 # IDE
 .idea/
 *.iml

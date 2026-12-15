@@ -1,20 +1,30 @@
 package com.bnyro.clock.sync
 
-import com.bnyro.clock.BuildConfig
+import android.content.Context
 import com.bnyro.clock.util.Preferences
 
 /**
- * Sync settings. The sync server's base URL is entered once in Settings
- * and read from [Preferences]: no server address is baked into the build,
- * and sync stays off until a URL is set.
+ * Sync settings. The sync server's base URL and the API token are
+ * entered once in Settings and read from device storage: no server
+ * address and no credential is baked into the build, and sync stays
+ * off until both are set.
  */
 object SyncConfig {
+    private var tokenStore: SyncTokenStore? = null
+
+    /** Bind the device context once at app start (App.onCreate). */
+    fun init(context: Context) {
+        tokenStore = SyncTokenStore.create(context)
+    }
+
     /** Base URL of the sync API from Settings; empty until it is set. */
     fun baseUrl(): String = Preferences.syncBaseUrl.trimEnd('/')
 
-    /** Low-privilege token that only unlocks the /clock routes
-     *  (entered once in Settings, stored on the device). */
-    const val CLOCK_TOKEN = "***REDACTED***"
+    /** Low-privilege token that only unlocks the /clock routes.
+     *  Entered once in Settings, stored Keystore-encrypted on the
+     *  device; empty until it is set. */
+    fun token(): String = tokenStore?.load().orEmpty()
+
     const val TOKEN_HEADER = "x-clock-token"
 
     const val CONNECT_TIMEOUT_MS = 10_000

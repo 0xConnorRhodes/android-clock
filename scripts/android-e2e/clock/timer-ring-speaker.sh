@@ -121,7 +121,7 @@ wait_telemetry() { # TYPE PY_EXPR TIMEOUT_S  - PY_EXPR over doc d (payload = d["
         if curl -s -m 10 -u "$COUCH_USER:$COUCH_PASS" \
             -H 'Content-Type: application/json' \
             -d '{"selector":{"device":"e2e-clock","type":"'"$type"'","ts":{"$gte":"'"$START_TS"'"}},"limit":20}' \
-            "$COUCH_URL/the telemetry database/_find" \
+            "$COUCH_URL/$COUCH_DB/_find" \
             | TYPE="$type" EXPR="$expr" python3 -c '
 import os, sys, json
 docs = json.load(sys.stdin).get("docs", [])

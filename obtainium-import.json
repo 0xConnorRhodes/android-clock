@@ -1,1 +1,24 @@
-{"apps":[{"additionalSettings":"{\"includePrereleases\":false,\"fallbackToOlderReleases\":false,\"trackOnly\":false}","allowIdChange":false,"apkUrls":"[]","author":"0xConnorRhodes","categories":[],"changeLog":null,"disabled":false,"id":"com.bnyro.clock","installedVersion":null,"lastUpdateCheck":null,"latestVersion":null,"name":"Clock","otherAssetUrls":"[]","overrideSource":"GitHub","pinned":false,"preferredApkIndex":0,"releaseDate":null,"url":"https://github.com/0xConnorRhodes/android-clock"}]}
+{
+  "apps": [
+    {
+      "additionalSettings": "{\"includePrereleases\":false,\"fallbackToOlderReleases\":false,\"trackOnly\":false}",
+      "allowIdChange": false,
+      "apkUrls": "[]",
+      "author": "0xConnorRhodes",
+      "categories": [],
+      "changeLog": null,
+      "disabled": false,
+      "id": "com.bnyro.clock",
+      "installedVersion": null,
+      "lastUpdateCheck": null,
+      "latestVersion": null,
+      "name": "Clock",
+      "otherAssetUrls": "[]",
+      "overrideSource": "GitHub",
+      "pinned": false,
+      "preferredApkIndex": 0,
+      "releaseDate": null,
+      "url": "https://github.com/0xConnorRhodes/android-clock"
+    }
+  ]
+}

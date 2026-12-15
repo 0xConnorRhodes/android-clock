@@ -21,7 +21,6 @@ val versionProps = Properties().apply {
 }
 
 
-
 android {
     namespace = "com.bnyro.clock"
     compileSdk = 37
@@ -43,10 +42,10 @@ android {
         // as -Papp.sourceHash. Baked into the APK so the release script can
         // verify the built APK matches the source it was invoked against
         // (see read_apk_source_hash). Defaults to "dev" for local builds.
-        // Telemetry CouchDB credentials are NOT baked into the build:
-        // the scoped per-app CouchDB user is entered once in Settings
-        // and stored Keystore-encrypted (see telemetry/TelemetryCredentials.kt).
-
+        // Nothing personal is baked into the build: the sync server URL and
+        // API token and the telemetry CouchDB credentials are entered once
+        // in Settings and stored on the device (sync/SyncTokenStore.kt,
+        // telemetry/TelemetryCredentials.kt).
         buildConfigField(
             "String",
             "SOURCE_HASH",
@@ -71,8 +70,8 @@ android {
             // build type carries the .debug applicationIdSuffix, so a debug
             // APK installs as a separate twin app - shipped as v31 by
             // mistake, 2026-11-15). Debug-signed so it installs with the
-            // same key as every other app's APK and android-release's signature
-            // gate still applies.
+            // same key as the deployed build and android-release's
+            // signature gate still applies.
             signingConfig = signingConfigs.getByName("debug")
 
         }

@@ -1,5 +1,24 @@
 #+title: clock changelog
 
+* clock: sync token and telemetry database move to Settings; public repo prep
+
+The last two values that were baked into the build are now entered
+once in Settings and stored on the device, so nothing personal ships
+inside the APK and a plain checkout needs no secrets store to build:
+
+- The low-privilege sync API token: the Sync server dialog gained a
+  token field (stored Keystore-encrypted, like the telemetry
+  password). Sync now waits for both the server URL and the token and
+  stays off until both are set.
+- The telemetry database name: the Telemetry credentials dialog gained
+  a database field. Telemetry waits for all four fields (URL, database,
+  username, password) and stays off until they are set.
+
+Settings entered on previous versions are kept; after updating, enter
+the two new fields once (both are in the Bitwarden item "Android
+Clock"). Nothing else changes: alarms, timers, the stopwatch, and the
+world clock are untouched.
+
 * clock: timers created by remote command vibrate by default; telemetry credentials move to Settings (v46)
 
 Timers created through the remote command path now vibrate when they
@@ -50,7 +69,7 @@ Replaced bluetooth-volume.sh with speaker-only.sh: the Bluetooth volume
 row is absent from Settings in both fold postures (status-bar legibility
 checked), a timer and an alarm each ring with exactly ONE started
 USAGE_ALARM player on the builtin speaker and ZERO ClockRinger log lines,
-and Stop ends both cleanly. Full unit suite green. the agent will verify the
+and Stop ends both cleanly. Full unit suite green. The agent will verify the
 connected-headset case (media playing on the Jabra, ring fires: media
 pauses, ring from the speaker only) on the Pixel 8a.
 
@@ -163,7 +182,7 @@ window), every routing event logged with timestamps, same-device and
 disconnect drops intact. Decode runs off the main thread and stop cancels
 it mid-decode. If the AudioTrack route also never engages, the drop
 reason names the last observed device - the platform-limitation proof
-the agent needs either way. Speaker MediaPlayer, services, slider, and tests
+The agent needs either way. Speaker MediaPlayer, services, slider, and tests
 unchanged; AVD no-Bluetooth regression green.
 
 * clock: BT headset copy waits muted for the A2DP route to engage - v40
@@ -314,10 +333,10 @@ The v33 remote front door (.remote.RemoteCommandReceiver) was exported
 with no android:permission - anything on the phone could broadcast a
 timer/alarm/stopwatch command. It now requires
 com.connor.forge.permission.REMOTE_COMMAND, a signature-level
-permission declared by the launcher (the sender), so only apps signed
+permission declared by the sender, so only apps signed
 with the shared build certificate can deliver a command. No behavior
 change for the agent: the launcher holds the permission, delivery is
-unchanged (launcher clock-intent-delivery e2e passes every leg).
+unchanged (the launcher's clock-intent-delivery e2e passes every leg).
 Note for e2e/adb debugging: `am broadcast` as plain shell (uid 2000)
 is now denied; run `adb root` first (clock-intent-delivery already
 does) or fire through the launcher's debug seam.
@@ -326,7 +345,7 @@ does) or fire through the launcher's debug seam.
 <2026-11-19 Wed>
 
 Lag compensation for remote commands. The 2026-11-17 5-minute timer took
-14.5 s from message to confirmation (most of it the agent-side processing)
+14.5 s from message to confirmation (most of it agent-side processing)
 and the timer effectively started that late, because timerCreate and
 stopwatchStart anchored at the EXECUTION instant. Commands now carry an
 optional `originMs` (epoch ms in the SERVER frame - when the command was
@@ -348,7 +367,7 @@ measured instants anchor (LWW must keep winning).
 Every originMs-bearing timer_create/stopwatch_start emits a
 `remote_command` telemetry doc (action, originMs, executedAt, lagMs,
 anchored, fallback reason) - the deterministic per-command lag record
-the agent reads back from the telemetry database. Rider: a `cmdId` string
+The agent reads back from the telemetry database. Rider: a `cmdId` string
 dedupes redeliveries for 24 h (SharedPreferences, inert until the agent
 starts sending one). Absent originMs/cmdId: behavior byte-identical to
 before (11 new RemoteCommandsTest cases; e2e no-origin legs assert it).
@@ -396,7 +415,7 @@ earlier entry point was a translucent ACTIVITY, and startActivity always
 surfaces the app (a brief Clock foreground on every command). v33 swaps
 the entry point to an exported broadcast receiver
 (com.bnyro.clock/.remote.RemoteCommandReceiver - same action and `cmd`
-extra): the launcher broadcasts the command, the receiver applies it on
+extra): The launcher app broadcasts the command, the receiver applies it on
 a background thread via the same RemoteCommands executor (goAsync keeps
 the receiver alive; failures surface raw on the Remote commands channel),
 and the app never leaves the background. The activity is deleted.
@@ -407,7 +426,7 @@ grant, so clock commands also work with the grant revoked - and gained
 QUERY_ALL_PACKAGES so PackageManager resolution of receiver components
 works for any target app (Android 11+ visibility was silently hiding
 every non-visible target from getReceiverInfo). Protocol component
-change is documented in docs/launcher-intents.md and
+change is documented in the launcher intent contract doc and
 the no-UI delivery design note (the agent's payload shape is
 unchanged except the component string; the CLI emits the new one).
 
@@ -447,8 +466,8 @@ Fixes:
 
 - The release variant (com.bnyro.clock, no suffix) is now debug-signed
   (signingConfig = debug) so it installs with the same key as every
-  debug-signed APK; android-release detects a debug applicationIdSuffix and
-  builds/ships assembleRelease for that app (music_player/launcher
+  other app's APK; android-release detects a debug applicationIdSuffix and
+  builds/ships assembleRelease for that app (apps without a suffix
   unaffected - no suffix, still debug variant).
 - New release gate in android-release: after the signature check, aapt
   dump badging must report the app's applicationId (suffix-free) and the
@@ -487,7 +506,7 @@ an expiry missed while the process was dead still posts the local silent
 "missed timer" notification.
 
 Remote timer ids resolve by uuid OR unique case-insensitive label prefix
-- the agent has no server list to resolve against anymore, so
+- The agent has no server list to resolve against anymore, so
 `timer_pause pasta` now just works. The post-apply expedited sync is
 wrapped in runCatching: WorkManager is uninitialized in ~18% of phone
 processes (app_init_fail telemetry), and the old code crashed the command
@@ -506,9 +525,9 @@ on main.
 
 E2E: clock/remote-command.sh gained a screen-off leg and asserts the
 timer actually counts (Room pull + running-timer notification); the new
-launcher/clock-intent-delivery.sh drives the real launcher service
+the launcher's own clock-intent-delivery e2e drives the real launcher service
 path end to end (see the launcher changelog). Protocol:
-docs/launcher-intents.md; the agent summary:
+the launcher intent contract doc; the agent summary:
 the local-timers design note.
 
 * clock: stopwatch tap glow blooms from the tap point; v30
@@ -529,7 +548,7 @@ the tap crop beats the mirror and center-band crops and saves the mid-glow
 evidence shot in both fold postures (cover display also gained
 FAB/Lap/Stop coverage).
 
-* clock: remote commands arrive as the launcher intents; UnifiedPush wake retired; v29
+* clock: remote commands arrive as launcher intents; UnifiedPush wake retired; v29
 <2026-11-14 Sat>
 
 the agent's clock commands no longer touch the sync API. The phone
@@ -549,7 +568,7 @@ alarm create (one-shot via =endOccurrences=1)/enable/disable/skip/delete,
 stopwatch start (unnamed singleton or named)/pause/resume/lap/reset/stop,
 and a bare =sync= poke. Refusals throw the raw reason into a notification
 on the new Remote commands channel - no sanitized errors. Protocol doc:
-=docs/launcher-intents.md=; executor semantics covered by
+the launcher intent contract doc; executor semantics covered by
 RemoteCommandsTest (in-memory Room).
 
 The UnifiedPush wake left with the trigger route that needed it: the

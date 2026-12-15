@@ -23,12 +23,23 @@ class TelemetryCredentialsStoreTest {
         prefs.edit().clear().commit()
         val store = TelemetryCredentialsStore(prefs, PlainCipher())
         assertNull(store.load())
-        store.save(TelemetryCredentials("https://db.example.invalid", "clock", "s3cret-value"))
+        store.save(
+            TelemetryCredentials("https://db.example.invalid", "clock", "s3cret-value", "telemetry-example")
+        )
         assertEquals(
-            TelemetryCredentials("https://db.example.invalid", "clock", "s3cret-value"),
+            TelemetryCredentials("https://db.example.invalid", "clock", "s3cret-value", "telemetry-example"),
             store.load(),
         )
         val raw = prefs.all.values.joinToString(" ")
         assert(!raw.contains("s3cret-value")) { "password leaked into plain prefs" }
+    }
+
+    @Test
+    fun `a record without a database name is incomplete`() {
+        val prefs = context.getSharedPreferences("telemetry_db_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val store = TelemetryCredentialsStore(prefs, PlainCipher())
+        store.save(TelemetryCredentials("https://db.example.invalid", "clock", "s3cret-value"))
+        assertNull(store.load())
     }
 }

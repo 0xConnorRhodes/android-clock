@@ -65,7 +65,9 @@ import com.bnyro.clock.presentation.screens.settings.components.SettingsCategory
 import com.bnyro.clock.presentation.screens.settings.components.SwitchPref
 import com.bnyro.clock.presentation.screens.settings.model.SettingsModel
 import com.bnyro.clock.presentation.screens.timer.model.TimerModel
+import com.bnyro.clock.sync.SyncConfig
 import com.bnyro.clock.sync.SyncState
+import com.bnyro.clock.sync.SyncTokenStore
 import com.bnyro.clock.sync.SyncWorker
 import com.bnyro.clock.util.AlarmHelper
 import com.bnyro.clock.util.Preferences
@@ -407,7 +409,13 @@ fun SettingsScreen(
             }
             IconPreference(
                 title = stringResource(R.string.sync_server_url),
-                summary = stringResource(R.string.sync_server_url_summary),
+                summary = stringResource(
+                    if (Preferences.syncBaseUrl.isNotBlank() && SyncConfig.token().isNotBlank()) {
+                        R.string.sync_server_configured
+                    } else {
+                        R.string.sync_server_url_summary
+                    }
+                ),
                 imageVector = Icons.Rounded.Sync
             ) {
                 showSyncUrlDialog = true
@@ -478,20 +486,36 @@ fun SettingsScreen(
     }
     if (showSyncUrlDialog) {
         var syncUrl by remember { mutableStateOf(Preferences.syncBaseUrl) }
+        var syncToken by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showSyncUrlDialog = false },
-            title = { Text(stringResource(R.string.sync_server_url)) },
+            title = { Text(stringResource(R.string.sync_server)) },
             text = {
-                OutlinedTextField(
-                    value = syncUrl,
-                    onValueChange = { syncUrl = it },
-                    label = { Text(stringResource(R.string.sync_server_url)) },
-                    singleLine = true
-                )
+                Column {
+                    OutlinedTextField(
+                        value = syncUrl,
+                        onValueChange = { syncUrl = it },
+                        label = { Text(stringResource(R.string.sync_server_url)) },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = syncToken,
+                        onValueChange = { syncToken = it },
+                        label = { Text(stringResource(R.string.sync_api_token)) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
                     Preferences.edit { putString(Preferences.syncBaseUrlKey, syncUrl.trim()) }
+                    // A blank token field keeps the stored token: the stored
+                    // value is never shown, so re-saving the URL must not
+                    // wipe it.
+                    if (syncToken.isNotBlank()) {
+                        SyncTokenStore.create(context).save(syncToken)
+                    }
                     showSyncUrlDialog = false
                 }) {
                     Text(stringResource(R.string.save))
@@ -507,6 +531,7 @@ fun SettingsScreen(
     if (showTelemetryDialog) {
         val store = remember { TelemetryCredentialsStore.create(context) }
         var couchUrl by remember { mutableStateOf(store.url()) }
+        var couchDb by remember { mutableStateOf(store.database()) }
         var couchUser by remember { mutableStateOf(store.username()) }
         var couchPassword by remember { mutableStateOf("") }
         AlertDialog(
@@ -518,6 +543,12 @@ fun SettingsScreen(
                         value = couchUrl,
                         onValueChange = { couchUrl = it },
                         label = { Text(stringResource(R.string.telemetry_url)) },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = couchDb,
+                        onValueChange = { couchDb = it },
+                        label = { Text(stringResource(R.string.telemetry_database)) },
                         singleLine = true
                     )
                     OutlinedTextField(
@@ -542,8 +573,8 @@ fun SettingsScreen(
                     // URL or username must not wipe it.
                     val existing = store.load()
                     val password = couchPassword.ifEmpty { existing?.password.orEmpty() }
-                    if (couchUrl.isNotBlank() && couchUser.isNotBlank() && password.isNotEmpty()) {
-                        store.save(TelemetryCredentials(couchUrl, couchUser, password))
+                    if (couchUrl.isNotBlank() && couchDb.isNotBlank() && couchUser.isNotBlank() && password.isNotEmpty()) {
+                        store.save(TelemetryCredentials(couchUrl, couchUser, password, couchDb))
                         Telemetry.refresh(context)
                     }
                     showTelemetryDialog = false

@@ -5,7 +5,7 @@
 # Run:
 #   scripts/bin/android-e2e clock lag-compensation --device-class fold --release
 #
-# the agent's commands land on the phone seconds (sometimes minutes) after they
+# The sender's commands land on the phone seconds (sometimes minutes) after they
 # are given; a timer/stopwatch anchored at the execution instant inherits that
 # lag whole. These scenarios fire the v34 broadcast with `originMs` (epoch ms
 # in the SERVER frame; the e2e build never syncs so SyncClock.offsetMs is 0
@@ -48,7 +48,7 @@ adb_e shell pm clear "$PKG" >/dev/null
 adb_e shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 adb_e shell appops set "$PKG" SCHEDULE_EXACT_ALARM allow
 
-# The v34 front door: the launcher BROADCASTS to the exported receiver.
+# The v34 front door: the launcher app BROADCASTS to the exported receiver.
 # The JSON goes as ONE device-side command string, payload in single quotes:
 # adb shell re-quotes arguments and bare double quotes would be stripped by
 # the device shell.

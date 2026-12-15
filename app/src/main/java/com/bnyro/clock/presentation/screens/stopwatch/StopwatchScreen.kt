@@ -813,7 +813,7 @@ private fun TimeDisplay(
     showProgress: Boolean = true,
     onToggle: (() -> Unit)? = null
 ) {
-    // Interior glow (the agent mockup option D, refined 2026-11-14): each circle
+    // Interior glow (mockup option D, refined 2026-11-14): each circle
     // tap toggle restarts a soft white radial fill inside the ring - fades in
     // fast (130ms), out slower (320ms), ~28% peak alpha at its brightest
     // point - whose center follows the tap offset instead of the circle

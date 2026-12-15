@@ -420,7 +420,7 @@ e2e_launch() { # component (pkg/.Activity) or bare package
     fi
 }
 
-# --- e2e test-send marker (the assistant proxy voice sends) ---------------
+# --- e2e test-send marker (voice-clip e2e sends) ---------------
 # A voice clip uploaded while files/e2e_test_mode exists in the app's
 # data dir rides the wire marked e2e_test=true; /wear/voice routes
 # marked clips to the syslog side chat - never Connor's main chat -

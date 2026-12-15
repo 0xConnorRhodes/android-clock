@@ -7,6 +7,7 @@ import android.util.Log
 import com.bnyro.clock.data.database.AppDatabase
 import com.bnyro.clock.domain.model.PersistentTimer
 import com.bnyro.clock.sync.SyncClock
+import com.bnyro.clock.sync.SyncConfig
 import com.bnyro.clock.sync.SyncWorker
 import com.bnyro.clock.telemetry.Telemetry
 import com.bnyro.clock.util.AlarmHelper
@@ -37,7 +38,6 @@ class App : Application() {
         super.onCreate()
         // Debug builds only: flag main-thread disk IO in logcat
         // (StrictMode) - the cold-start e2e scenario asserts on these.
-        // See the shared android learnings.
         if (BuildConfig.DEBUG) {
             android.os.StrictMode.setThreadPolicy(
                 android.os.StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build()
@@ -47,6 +47,7 @@ class App : Application() {
             )
         }
         Preferences.init(safeContext)
+        SyncConfig.init(safeContext)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             migrateToDeviceProtectedStorage()

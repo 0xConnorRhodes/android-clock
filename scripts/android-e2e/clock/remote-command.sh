@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# clock: remote commands via the launcher app intent path.
+# clock: remote commands via the launcher intent path.
 #
-# Fires the EXACT intent spec the launcher's `intent` gadget command
-# builds (docs/launcher-intents.md): a broadcast to the explicit
+# Fires the EXACT intent spec the launcher app's `intent` gadget
+# command builds: a broadcast to the explicit
 # component <pkg>/.remote.RemoteCommandReceiver, custom action, `cmd`
 # string extra. (Through v32 the front door was a translucent activity;
 # since v33 it is this exported receiver, so nothing comes to the
@@ -13,7 +13,7 @@
 #
 # Covers: timer_create (rings in ~an hour; the running-timer notification
 # breaks uiautomator dumps, so asserts go through dumpsys notification +
-# screenshots), timer_cancel (id resolved from Room, the way the agent
+# screenshots), timer_cancel (id resolved from Room, the way the sender
 # resolves it from the server state), alarm_create (one-shot, appears in
 # the alarm list), stopwatch_start/stop by name. Screenshots folded and
 # unfolded, including a fold/unfold transition cycle. e2e builds never
@@ -153,7 +153,7 @@ adb_e shell input keyevent KEYCODE_BACK
 sleep 1
 
 # ---------------------------------------------------------------- timer_cancel
-# the agent resolves the id from the server state; e2e reads Room directly.
+# The sender resolves the id from the server state; e2e reads Room directly.
 # Room runs WAL: pull db + wal + shm together or the pulled main file is empty.
 DB_DIR=/data/user_de/0/$PKG/databases
 pull_db() {

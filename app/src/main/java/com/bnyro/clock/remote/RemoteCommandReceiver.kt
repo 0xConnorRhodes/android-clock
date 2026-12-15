@@ -15,17 +15,17 @@ import kotlinx.coroutines.launch
 
 /**
  * The remote front door since v33 (was a translucent activity through
- * v32): the launcher BROADCASTS to this exported receiver with the
+ * v32): the launcher app BROADCASTS to this exported receiver with the
  * gadget `intent` command - component
  * `com.bnyro.clock/.remote.RemoteCommandReceiver`, action [ACTION_COMMAND],
  * extra [EXTRA_CMD] (string, JSON command object; see RemoteCommands and
- * docs/launcher-intents.md).
+ * the launcher intent contract).
  *
  * Why a receiver and not the old activity: starting an activity always
  * brings the app to the foreground - Connor saw Clock surface on every
  * command (2026-11-16). A broadcast is delivered entirely in the
  * background, needs no draw-over-apps grant on the launcher side, and
- * never shows UI. the agent's payload shape is otherwise unchanged (same
+ * never shows UI. The sender's payload shape is otherwise unchanged (same
  * action, same `cmd` extra).
  *
  * goAsync() keeps the receiver alive ~10 s while the command runs on a

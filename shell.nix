@@ -1,6 +1,5 @@
 # Build shell for this repo: JDK 21 + a composed Android SDK
-# (platforms 35/36/37, build-tools 35.0.0/36.0.0), matching the
-# the build host's system Android module. Usage:
+# (platforms 35/36/37, build-tools 35.0.0/36.0.0). Usage:
 #
 #   nix-shell --run './gradlew :app:assembleDebug'
 #   nix-shell --run './gradlew :app:testDebugUnitTest'

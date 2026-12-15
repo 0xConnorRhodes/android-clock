@@ -13,17 +13,14 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Best-effort telemetry into `the telemetry database` (same shape as the other apps:
- * queue on the caller, batched CouchDB `_bulk_docs` on a dedicated thread; see
- * the shared android learnings/telemetry-batch-and-ui-thread.md). Uses HttpURLConnection -
- * the app has no OkHttp dependency and doesn't need one for this.
+ * Best-effort telemetry into the user-configured CouchDB database (the same shape as the
+ * other apps: queue on the caller, batched CouchDB `_bulk_docs` on a dedicated thread).
+ * Uses HttpURLConnection - the app has no OkHttp dependency and doesn't need one for this.
  */
 object Telemetry {
     private const val TAG = "Telemetry"
-    private const val DB_NAME = "the telemetry database"
     private const val COALESCE_MS = 75L
     private const val MAX_BATCH = 64
-
     private val thread = Thread(this::loop, "telemetry").apply {
         isDaemon = true
         priority = Thread.NORM_PRIORITY - 1
@@ -58,7 +55,7 @@ object Telemetry {
             authHeader = ""
             return
         }
-        endpoint = "${creds.url.trimEnd('/')}/$DB_NAME"
+        endpoint = "${creds.url.trimEnd('/')}/${creds.database}"
         authHeader = "Basic " + android.util.Base64.encodeToString(
             "${creds.username}:${creds.password}".toByteArray(),
             android.util.Base64.NO_WRAP

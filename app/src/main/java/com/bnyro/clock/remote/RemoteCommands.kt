@@ -26,7 +26,7 @@ class RemoteCommandException(message: String) : Exception(message)
 
 /**
  * Executes one remote command (the `cmd` JSON string extra the launcher
- * delivers to [RemoteCommandReceiver]) against the local Room tables, the
+ * app delivers to [RemoteCommandReceiver]) against the local Room tables, the
  * same write path a UI tap takes: repositories stamp + mark dirty, the
  * timer/stopwatch services project the change, and the next sync pushes
  * it to the server. This replaced the old trigger route (REST writes on
@@ -57,18 +57,20 @@ object RemoteCommands {
 
     /**
      * Lag compensation: a command that carries `originMs` (epoch ms in the
-     * SERVER frame, stamping when it was GIVEN - the agent's clock CLI sends
-     * it) anchors its measured instants there instead of at the execution
-     * instant, so relay/processing/cold-start delay stops shifting timers
-     * late and stopwatches under-reading. NO cap on the compensation: lag
-     * beyond the duration rings/reads immediately, that is the intended
-     * outcome. Absent originMs = today's behavior, exactly.
+     * SERVER frame, stamping when it was GIVEN - the sender's clock CLI
+     * sends it) anchors its measured instants there instead of at the
+     * execution instant, so relay/processing/cold-start delay stops
+     * shifting timers late and stopwatches under-reading. NO cap on the
+     * compensation: lag beyond the duration rings/reads immediately, that
+     * is the intended outcome. Absent originMs = today's behavior,
+     * exactly.
      *
      * Returns the phone-local anchor instant, or null when the command must
      * anchor at execution time (absent origin, or an origin that failed
      * validation - future/stale/unparsable - recorded in telemetry). Emits
      * the per-command `remote_command` lag record either way; this is the
-     * deterministic record the agent reads back from the telemetry database.
+     * deterministic record the sender reads back from the telemetry
+     * database.
      */
     private fun resolveAnchor(action: String, cmd: JSONObject): Long? {
         if (!cmd.has("originMs") || cmd.isNull("originMs")) return null
@@ -106,8 +108,8 @@ object RemoteCommands {
     /**
      * cmdId dedupe: a second delivery of a cmdId seen in the last 24 h is
      * ignored (at-least-once broadcast delivery). Consumed on first
-     * processing attempt, success or failure - the agent's CLI issues a new
-     * cmdId per logical command. Inert today: nothing sends cmdId yet.
+     * processing attempt, success or failure - the sender's CLI issues a
+     * new cmdId per logical command. Inert today: nothing sends cmdId yet.
      * SharedPreferences is the whole store: durable across process death,
      * no schema, pruned on every check.
      */
@@ -310,8 +312,8 @@ object RemoteCommands {
 
     /** Resolve a timer ref: exact uuid or unique case-insensitive prefix of
      *  the uuid OR the label - since 2026-11-15 timers are app-local (the
-     *  server no longer tracks them), so the caller (the agent) can no longer
-     *  resolve ids against a server read and must be able to say "pause
+     *  server no longer tracks them), so the sender can no longer resolve
+     *  ids against a server read and must be able to say "pause
      *  pasta". Label prefixes run case-insensitively; ambiguity still
      *  refuses with the match count. */
     private suspend fun resolveTimer(container: AppContainer, id: String): TimerEntity {
