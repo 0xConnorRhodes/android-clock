@@ -23,3 +23,12 @@ Thumbs.db
 
 # ggshield scan cache
 .cache_ggshield
+
+# Never-tracked classes the central gate audits (local agent notes,
+# local env files, signing material).
+learnings/
+.env
+.env.*
+signing/
+*.jks
+*.keystore
