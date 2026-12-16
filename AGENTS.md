@@ -16,9 +16,8 @@ or dual-license.
 ## Estate context
 
 Before starting work here, check the estate home repo
-(`~/code/home`) for what it holds on this app: its learnings, the registry
-entry, design notes. The registry entry for `android-clock`
-records the split and the public switch in full. App learnings live
+(`~/code/home`) for what it holds on this app: its learnings, the
+registry entry, design notes. App learnings live
 in the home repo at `apps/android/learnings/`; read them there and
 record new learnings there, not in this repo.
 
