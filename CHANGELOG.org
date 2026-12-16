@@ -1,6 +1,6 @@
 #+title: clock changelog
 
-* clock: sync token and telemetry database move to Settings; public repo prep
+* clock: sync token and telemetry database move to Settings; public repo prep (v47)
 
 The last two values that were baked into the build are now entered
 once in Settings and stored on the device, so nothing personal ships
