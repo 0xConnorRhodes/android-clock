@@ -42,7 +42,6 @@ the telemetry credentials once; both are in the Bitwarden item
 "Android Clock".
 
 * clock: dual-output feature removed - speaker-only ringing restored (v45)
-<2026-11-27 Fri>
 
 Decision after the v44 real-device verdict (per-player routing to a second
 device for alarm audio is a platform limitation on this Android build):
@@ -74,7 +73,6 @@ connected-headset case (media playing on the Jabra, ring fires: media
 pauses, ring from the speaker only) on the Pixel 8a.
 
 * clock: BT confirm-grace clock starts at playback; real-device verdict - dual output is a platform limitation on the Pixel 8a - v44
-<2026-11-26 Thu>
 
 v43 (built by the cold-start sweep) carried the narrow fix for the v42
 real-device failure: the 5 s confirm window is now clocked from when the
@@ -106,7 +104,6 @@ buffered MediaDataSource) and all guard/diagnostic logging remain in place
 reopens the question, the retest is a two-minute ring + logcat read.
 
 * Cold-start gardening (e2e): device-protected-storage migration runs once, not every launch
-<2026-11-26 Thu>
 
 The cold-start e2e scenario caught migrateToDeviceProtectedStorage
 listing the database directory on the main thread at every launch
@@ -115,7 +112,6 @@ SharedPreferences done flag and runs only on the first launch
 after install or upgrade.
 
 * Cold-start gardening: alarm picker no longer blocks the main thread on a database read
-<2026-11-26 Thu>
 
 AlarmPickerModel loaded the alarm with runBlocking in its init block,
 stalling the constructing (main) thread on a Room read. The alarm now
@@ -125,7 +121,6 @@ lands. Found by the new run-checks cold-start check (Layers 2+3
 gardening, Podcasts pattern).
 
 * clock: Bluetooth copy decodes through ContentResolver + MediaDataSource; settings ringtone aliases resolved - v42
-<2026-11-24 Mon>
 
 The v41 AudioTrack copy never reached the routing question: it died at
 decode time on the DEFAULT alarm sound, both at ring start and on the 30 s
@@ -161,7 +156,6 @@ media-store URI behind the alarm setting - all three decode (365 KB /
 speaker side, and tests unchanged; full scenario ALL PASS.
 
 * clock: Bluetooth copy moved to AudioTrack - MediaPlayer pin accepted but never honoured on the Pixel 8a - v41
-<2026-11-24 Mon>
 
 The v40 muted-probe retest was decisive: on the Pixel 8a + Jabra
 Evolve2 75 (Android 16) the second USAGE_ALARM MediaPlayer's
@@ -186,7 +180,6 @@ The agent needs either way. Speaker MediaPlayer, services, slider, and tests
 unchanged; AVD no-Bluetooth regression green.
 
 * clock: BT headset copy waits muted for the A2DP route to engage - v40
-<2026-11-24 Mon>
 
 Real-device retest of v39 on the Pixel 8a + Jabra Evolve2 75: the routing
 guard dropped the Bluetooth copy 0.3 s / 1.0 s after start because
@@ -207,7 +200,6 @@ on change during confirm, drop reasons with elapsed time. AVD no-Bluetooth
 regression re-run green; speaker-side behaviour unchanged.
 
 * clock: alarms/timers ring out of the speaker AND a Bluetooth headset at once, one slider for the headset copy - v39
-<2026-11-23 Sun>
 
 Deliberate reversal of the 2026-10 fork rule "clock audio only ever leaves
 the phone speaker": alarms and timers now play out of the built-in speaker
@@ -252,7 +244,6 @@ The dual-output leg itself needs a real headset - verified separately on
 the Pixel 8a over ADB from the ClockRinger logs.
 
 * clock: notification tap works with stopwatches running too (autogroup summary routed) - v38
-<2026-11-20 Thu>
 
 v37's routing never fired on the phone when stopwatches were also running:
 with two or more live notifications Android AUTO-GROUPS them under one
@@ -289,7 +280,6 @@ stopwatch-multi regressions green. LiveGroupSummaryTest covers the
 summary post/suppress/cancel rules and the timer-over-stopwatch priority.
 
 * clock: notification tap opens the specific timer or stopwatch - v37
-<2026-11-19 Wed>
 
 Connor: tapping a stopwatch/timer notification opened the app on the wrong
 tab, and he then had to find the active stopwatch by hand. Timer
@@ -327,7 +317,6 @@ Robolectric NotificationRoutingTest covers intent → target resolution and
 once-per-delivery consumption.
 
 * clock: remote command receiver guarded by the shared signature permission
-<2026-11-19 Thu>
 
 The v33 remote front door (.remote.RemoteCommandReceiver) was exported
 with no android:permission - anything on the phone could broadcast a
@@ -342,7 +331,6 @@ is now denied; run `adb root` first (clock-intent-delivery already
 does) or fire through the launcher's debug seam.
 
 * clock: timer and stopwatch commands anchor to when they were given (originMs) - v35
-<2026-11-19 Wed>
 
 Lag compensation for remote commands. The 2026-11-17 5-minute timer took
 14.5 s from message to confirmation (most of it agent-side processing)
@@ -384,7 +372,6 @@ while the run still passes (the shared android learnings/e2e-stray-quote-
 silently-deletes-legs.md).
 
 * clock: duplicate "walk" notification was the leftover debug twin - diagnosis only, no release
-<2026-11-17 Mon>
 
 One stopwatch, two identical notifications in the shade (2026-11-17, "walk"
 started by remote command at 12:13). Not a code bug: StopwatchService posts
@@ -405,7 +392,6 @@ write-up: learnings/duplicate-stopwatch-notifications-debug-twin.md. No
 version bump, no APK (v34 code is correct as shipped).
 
 * clock: commands arrive as broadcasts - zero UI; v34
-<2026-11-16 Sun>
 
 (v33 shipped the same code and was superseded by the version gate within
 minutes; v34 is canonical.)
@@ -440,7 +426,6 @@ never com.bnyro.clock - screenshots checked, screen on, folded and
 unfolded, app backgrounded and force-stopped.
 
 * clock: v31 shipped as the debug twin (com.bnyro.clock.debug); v32 fixes the package; release gate added
-<2026-11-16 Sun>
 
 Release defect found by the agent on the real phone: clock v31.apk in the
 sync folder was a DEBUG build - its manifest package was
@@ -490,7 +475,6 @@ delivery screen off and on, local 8s ring, fallback tap, fold postures.
 Connor should uninstall the leftover debug twin himself.
 
 * clock: timers fully app-local; one-shot alarms arm on the pending occurrence; v31
-<2026-11-15 Sat>
 
 Timers are off the server for good: creation, state, countdown and the
 expiry ring live entirely in the app. Timer rows never enter the sync
@@ -531,7 +515,6 @@ the launcher intent contract doc; the agent summary:
 the local-timers design note.
 
 * clock: stopwatch tap glow blooms from the tap point; v30
-<2026-11-14 Sat>
 
 The v28 interior glow no longer radiates from the circle center: the radial
 gradient is centered on the captured tap offset, so the bright spot (same
@@ -549,7 +532,6 @@ evidence shot in both fold postures (cover display also gained
 FAB/Lap/Stop coverage).
 
 * clock: remote commands arrive as launcher intents; UnifiedPush wake retired; v29
-<2026-11-14 Sat>
 
 the agent's clock commands no longer touch the sync API. The phone
 now exposes one exported translucent command activity
@@ -592,7 +574,6 @@ stamp and TimerService's reconcile (strictly-newer only) never stopped
 the timer (see learnings/remote-writes-must-restamp-updatedat.md).
 
 * clock: stopwatch ring tap glow (option D interior glow); v28
-<2026-11-14 Sat>
 
 The v27 circle tap now lights the circle: a translucent white radial fill
 inside the ring (≈28% peak alpha at the center, feathered out before the ring
@@ -605,7 +586,6 @@ the phone AVD (both tap directions) and on the fold AVD's inner display;
 verified frozen/counting and FAB/lap/stop unchanged.
 
 * clock: stopwatch ring tap-to-toggle; v27
-<2026-11-13 Fri>
 
 Tapping anywhere in the ring-mode stopwatch circle (the progress ring and its
 interior, not just the center digits) toggles the watch: idle/paused starts or
@@ -617,7 +597,6 @@ E2E: `scripts/android-e2e/clock/stopwatch-circle-tap{,-fold}.sh` exercise
 start/pause from the circle in both fold postures.
 
 * clock: MetricStyle chronometer, the the platform clock shade card; v26
-<2026-11-09 Mon>
 
 the platform clock's large time is a =Notification.MetricStyle= chronometer, which
 is also what a promoted notification puts in the status-bar chip when the
@@ -629,7 +608,6 @@ with the elapsedRealtime factories. Images that hide the API, and android-36.1
 readable Pause/Lap actions. No custom RemoteViews.
 
 * clock: promotable chronometer again; readable actions on the dark shade; v25
-<2026-11-08 Sun>
 
 v23/v24 drew the elapsed time and Pause/Lap in a custom RemoteViews so the
 shade number would be large. That view is ineligible for
@@ -641,7 +619,6 @@ platform Pause/Lap actions, which SystemUI colors for the shade and can
 promote into the chip and the large card.
 
 * clock: the platform clock shade card pills + title under the large time; v24
-<2026-11-08 Sun>
 
 v23's large Chronometer sat on the same row as "Stopwatch" with the
 system's text actions. the platform clock puts the time on the right of the
@@ -651,7 +628,6 @@ The custom RemoteViews now use that structure and draw the pills itself
 phone match).
 
 * clock: large platform chronometer on the shade card; v23
-<2026-11-08 Sun>
 
 v22 requested Live Update promotion so the system would draw a large
 elapsed/remaining time, but third-party Clock on crDroid 16 (and the
@@ -663,7 +639,6 @@ running stopwatch. Promotion extras are still set for ROMs that do assign
 the flag.
 
 * clock: platform live updates for timers/stopwatches; reorder stopwatches; v22
-<2026-11-08 Sun>
 
 Stopwatch and timer ongoing notifications now match the platform clock on Android 16:
 an ongoing chronometer requested as a Live Update (=setRequestPromotedOngoing=)
@@ -679,7 +654,6 @@ appends). Long-press-drag reorders the card list; the top running row is the
 live activity. Default remains first-started on top, later ones appended.
 
 * clock: multiple simultaneous stopwatches with optional names; sync + UI; v21
-<2026-11-08 Sat>
 
 Stopwatches are no longer a singleton. The sync API (wire contract
 in its protocol doc) now keeps one stopwatch doc
@@ -712,7 +686,6 @@ screenshots, seeded Room rows standing in for API-started stopwatches since
 e2e builds never sync).
 
 * clock: alarm number pad capped at phone width for unfolded foldables; v20
-<2026-11-04 Wed>
 
 On the Pixel 9 Pro Fold unfolded (nearly-square 930dp-wide inner screen),
 the alarm picker's number pad sized each key with =weight(1f)= +
@@ -724,7 +697,6 @@ unchanged (=widthIn= only clamps, never stretches). Shipped as =clock
 v20.apk=.
 
 * clock: rescheduler only arms what Room says should ring; snooze-aware; v19
-<2026-10-19 Sun>
 
 Clarified the disarm semantics of the new re-arm-on-update/boot/app-open
 path (question after v18): the reschedule is a projection of Room, not
@@ -742,7 +714,6 @@ v18 in the sync folder). E2e part C covers it: alarm seeded 2 min out with
 a snoozed occurrence 45 s out rings at the snooze instant after an update.
 
 * clock: alarms survive app updates (missed 6:30 root cause); e2e flag fix; v18
-<2026-10-19 Sun>
 
 The 6:30 AM alarm didn't ring (2026-10-19). Telemetry + server clock-events
 reconstruction: clock v17 was installed ~10:20 PM the night before - a
@@ -774,7 +745,6 @@ ring - both the update-broadcast path and the update+app-open path (the
 user's exact flow).
 
 * clock: ring can never blast headphones; stop-of-running-timer forensics; v17
-<2026-10-19 Sun>
 
 Incident (2026-10-18 ~00:02Z): a 10-min timer set from the app never rang -
 no =timer_expire=, nothing. Server cross-reference showed the timer row
@@ -812,7 +782,6 @@ ring. Fixes and hardening, shipped as =clock v17.apk=:
   no ring ever, notification gone) with telemetry assertions from CouchDB.
 
 * clock: release v16, fix non-null audio attributes for audio-focus requests
-<2026-10-12 Mon>
 
 Release build broke: =NotificationHelper.audioAttributes= was typed
 =AudioAttributes?= but =AudioFocusRequest.Builder.setAudioAttributes= (and
@@ -823,7 +792,6 @@ non-null =AudioAttributes=. Shipped =clock v16.apk= (free debug variant) to
 the phone sync folder.
 
 * clock: ring can no longer be silenced by notification removal / stray broadcasts
-<2026-10-13 Tue>
 
 Third ring-death incident, and this time telemetry caught the killer: an
 API-set timer expired on time (lateMs 42), the service stayed foreground,
@@ -859,7 +827,6 @@ with an implicit action, i.e. any app could stop/silence timers. Fixes:
 See =learnings/timer-ring-killed-by-stop-broadcast.md=. Needs a build.
 
 * clock: API-set timers never arrived (cancelled sync advanced the cursor)
-<2026-10-12 Sun>
 
 Timers set via the API stayed `sync: pending` forever on the new phone
 (v12): app open fires an expedited sync, then ~400 ms later push
@@ -881,7 +848,6 @@ now benign - the killed worker stores no cursor and the replacement
 re-pulls the same docs. Needs a build.
 
 * clock: timer ring self-heals + ring telemetry (silent until app opened)
-<2026-10-12 Mon>
 
 An API-set 5-min timer expired on time (Room row went RINGING 0.2 s after
 endsAt) but never sounded; the ring only started when the notification was
@@ -907,7 +873,6 @@ telemetry events: =timer_alarm=, =timer_ring_check=, =timer_expire=
 cause. Needs a build.
 
 * clock: ack push-applied docs (sync status stuck pending)
-<2026-10-01 Thu>
 
 ClockPushService dropped the ack list SyncEngine.apply returns, so docs
 applied from a push payload were never acked to the server - API responses
@@ -917,7 +882,6 @@ before this fix: API timer reached the phone via UnifiedPush in ~3 s and
 rang on time.
 
 * clock: UnifiedPush registration never ran (silent no-op)
-<2026-10-01 Thu>
 
 Connector 3.x =UnifiedPush.register= returns silently when no distributor
 has been saved for the app yet (=getDistributor(...) ?: return=), so the
@@ -930,7 +894,6 @@ is alive by pushing to devsession's ntfy.sh endpoint (delivered in 20 s).
 Needs a rebuild.
 
 * clock: timers keep ringing in background until dismissed
-<2026-09-30 Wed>
 
 Timers went silent a few seconds after firing and only came back when the
 app was opened. Cause: =TimerService= dropped its foreground state the
@@ -948,7 +911,6 @@ Alarms were already foreground-the-whole-ring and are unchanged.
 Verified on device: 1-min timer, screen off, ring continues until dismissed.
 
 * clock: alarm/timer audio pinned to phone speaker (Bluetooth/USB re-route guard)
-<2026-09-30 Wed>
 
 Alarms, timers, and ringtone previews must never blast through connected
 headphones - only the phone speaker. All sounds already route through
@@ -966,7 +928,6 @@ app's ringing notifications can't leak system-routed audio. Details:
 =learnings/force-speaker-bypass-bluetooth.md=.
 
 * clock: fix sync never arming + settings tap crash
-<2026-09-30 Wed>
 
 Two bugs found by inspecting the shipped v6 APK: (1) the app never declared
 =android.permission.INTERNET= (upstream clock apps don't use the network), so
@@ -980,7 +941,6 @@ skips the debounce delay. See
 Needs a rebuild.
 
 * clock: fix launch crash (network on main thread in Telemetry.init)
-<2026-09-30 Wed>
 
 =Telemetry.init= did a synchronous HttpURLConnection PUT (ensureDb) inside
 =App.onCreate= → NetworkOnMainThreadException → the app crashed before the
@@ -990,7 +950,6 @@ preset migration, first sync) in runCatching so a migration failure logs
 + reports instead of crash-looping. Needs a rebuild.
 
 * clock: API + offline-first sync + ntfy fan-out (needs build)
-<2026-09-30 Wed>
 
 Finished the clock-fork sync work: server =/clock/*= module (CouchDB-backed,
 LWW sync feed, Python recurrence port with shared golden vectors, scheduler
