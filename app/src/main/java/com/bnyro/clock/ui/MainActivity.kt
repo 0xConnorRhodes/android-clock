@@ -92,6 +92,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A settings bundle opened from the synced settings folder (a
+        // VIEW intent for a JSON file): park it for the settings screen's
+        // import entry, which offers the one approval tap.
+        if (intent?.action == Intent.ACTION_VIEW && intent.type == "application/json") {
+            intent.data?.let { com.bnyro.clock.telemetry.ClockImportState.pendingUri = it }
+        }
+        super.onCreate(savedInstanceState)
 
         val allPermissions = PermissionModel.allPermissions
         val requiredPermissions = allPermissions.any {

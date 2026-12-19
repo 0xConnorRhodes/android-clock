@@ -35,12 +35,15 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -400,6 +403,8 @@ fun SettingsScreen(
             ) {
                 SyncWorker.request(context, expedited = true)
             }
+            ImportSettingsEntry()
+
             IconPreference(
                 title = stringResource(R.string.telemetry_credentials),
                 summary = stringResource(R.string.telemetry_credentials_summary),
@@ -522,8 +527,55 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showSyncUrlDialog = false }) {
-                    Text(stringResource(R.string.cancel))
+                // Test connection: the values as typed, raw result shown,
+                // beside the dialog's Cancel.
+                var testResult by remember { mutableStateOf<String?>(null) }
+                var testing by remember { mutableStateOf(false) }
+                val testScope = rememberCoroutineScope()
+                Column {
+                    TextButton(onClick = {
+                        if (testing) return@TextButton
+                        testing = true
+                        testResult = null
+                        testScope.launch {
+                            testResult = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                try {
+                                    val conn = java.net.URL(
+                                        syncUrl.trim().trimEnd('/') + "/clock/state"
+                                    ).openConnection() as java.net.HttpURLConnection
+                                    conn.connectTimeout = 10_000
+                                    conn.readTimeout = 15_000
+                                    conn.setRequestProperty(
+                                        "x-clock-token",
+                                        syncToken.ifBlank { SyncConfig.token() },
+                                    )
+                                    conn.setRequestProperty("Accept", "application/json")
+                                    val code = conn.responseCode
+                                    val body = (conn.errorStream ?: conn.inputStream)
+                                        ?.bufferedReader()?.use { it.readText() }
+                                        .orEmpty().take(300)
+                                    val verdict = if (code in 200..299) "OK" else "Failed"
+                                    "$verdict: HTTP $code\n$body".trimEnd()
+                                } catch (e: Exception) {
+                                    "Failed: ${e.javaClass.name}: ${e.message}"
+                                }
+                            }
+                            testing = false
+                        }
+                    }) {
+                        Text(if (testing) "Testing..." else "Test connection")
+                    }
+                    testResult?.let {
+                        Text(
+                            it.replace("\n", " | ").take(220),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (it.startsWith("OK")) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    TextButton(onClick = { showSyncUrlDialog = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
                 }
             }
         )

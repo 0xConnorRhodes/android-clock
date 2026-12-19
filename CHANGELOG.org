@@ -1,6 +1,50 @@
 #+title: clock changelog
 
+<<<<<<< HEAD
+* Settings import for the sync server and telemetry credentials
+
+First setup no longer means typing the server details by hand. The
+settings screen gains an Import settings entry: pick a settings
+bundle file from the synced folder (or open one straight from the
+folder browser, which routes into the app as a VIEW intent and lands
+on Settings), see which sections it fills in an approval dialog, and
+one tap writes every value through the same stores the settings
+dialogs write - the sync token and the telemetry password
+Keystore-encrypted exactly as if typed, the telemetry fields applied
+as one group so no partial credential set is stored. The sync API is
+then probed and the raw outcome shown verbatim (a read of the sync
+state with the imported token). Values are never displayed anywhere
+in the flow: the summary names fields, the result names the section.
+A bundle addressed to another app is refused by name before any
+approval is offered, a malformed file shows the raw parse error, and
+unknown fields are reported as unused rather than silently dropped.
+The bundle format is generic across apps: JSON with the app id, a
+format version, and simple scalar fields keyed by stable names.
+
 * clock: sync token and telemetry database move to Settings; public repo prep (v47)
+=======
+* Settings import for the sync server and telemetry credentials
+
+First setup no longer means typing the server details by hand. The
+settings screen gains an Import settings entry: pick a settings
+bundle file from the synced folder (or open one straight from the
+folder browser, which routes into the app as a VIEW intent and lands
+on Settings), see which sections it fills in an approval dialog, and
+one tap writes every value through the same stores the settings
+dialogs write - the sync token and the telemetry password
+Keystore-encrypted exactly as if typed, the telemetry fields applied
+as one group so no partial credential set is stored. The sync API is
+then probed and the raw outcome shown verbatim (a read of the sync
+state with the imported token). Values are never displayed anywhere
+in the flow: the summary names fields, the result names the section.
+A bundle addressed to another app is refused by name before any
+approval is offered, a malformed file shows the raw parse error, and
+unknown fields are reported as unused rather than silently dropped.
+The bundle format is generic across apps: JSON with the app id, a
+format version, and simple scalar fields keyed by stable names.
+
+* clock: sync token and telemetry database move to Settings; public repo prep
+>>>>>>> 3d18807 (settings: import the sync server and telemetry credentials from a bundle)
 
 The last two values that were baked into the build are now entered
 once in Settings and stored on the device, so nothing personal ships
