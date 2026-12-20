@@ -75,6 +75,12 @@ import com.bnyro.clock.sync.SyncWorker
 import com.bnyro.clock.util.AlarmHelper
 import com.bnyro.clock.util.Preferences
 import com.bnyro.clock.util.services.AlarmService
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.text.font.FontWeight
+import com.bnyro.clock.telemetry.AdbImport
+import androidx.compose.foundation.clickable
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -403,6 +409,31 @@ fun SettingsScreen(
             ) {
                 SyncWorker.request(context, expedited = true)
             }
+    // The ADB pairing: when allowed, an adb shell can apply a bundle
+    // for this app without the tap (data/AdbImport.kt). Toggled here
+    // so it can also be revoked without touching app data.
+    var adbAllowed by remember { mutableStateOf(AdbImport.approved(context)) }
+    Spacer(Modifier.height(4.dp))
+    Row {
+        Text(
+            "ADB import: " + if (adbAllowed) "always allowed" else "asks every time",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+        )
+        Text(
+            if (adbAllowed) "Revoke" else "Allow",
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .clickable {
+                    AdbImport.setApproved(context, !adbAllowed)
+                    adbAllowed = !adbAllowed
+                }
+                .padding(vertical = 8.dp, horizontal = 4.dp),
+        )
+    }
+
             ImportSettingsEntry()
 
             IconPreference(
