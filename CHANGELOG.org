@@ -1,4 +1,4 @@
-* Launch crashes: onCreate called super twice, and the manifest named two import components that don't exist
+* Launch crashes: onCreate called super twice, and the manifest named two import components that don't exist (v51)
 
 Two independent launch crashes shipped back to back, and v49/v50 never
 made it past process start on the devices that updated. First: the
