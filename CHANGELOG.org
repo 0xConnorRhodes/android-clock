@@ -1,6 +1,20 @@
-* Manifest component fix
+* Launch crashes: onCreate called super twice, and the manifest named two import components that don't exist
 
-The settings import components are now named correctly in the manifest, so the app launches. A unit test fails if the manifest names a component class that does not exist.
+Two independent launch crashes shipped back to back, and v49/v50 never
+made it past process start on the devices that updated. First: the
+settings-import commit (v49) added a duplicate
+super.onCreate(savedInstanceState) in MainActivity.onCreate, so every
+launch threw "SavedStateRegistry was already restored". Second: the
+same feature's ADB surfaces were declared in the manifest as
+.telemetry.AdbImportProvider/.telemetry.AdbImportActivity while both
+classes live in the root package, so provider instantiation crashed
+the process before any activity ran (ClassNotFoundException). Either
+bug alone kills every launch; the manifest one masked the onCreate
+one. The components now carry their real class paths, super.onCreate
+is called once, a unit test fails if the manifest names a component
+class that does not exist, and the shared release script now checks
+the built APK's manifest components against its dex and smoke-launches
+the exact release APK on an attached device before publishing.
 
 * Settings import over ADB: the bundle applies from adb shell, gated like the in-app import (v50)
 
