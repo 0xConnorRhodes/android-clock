@@ -5,9 +5,10 @@ made it past process start on the devices that updated. First: the
 settings-import commit (v49) added a duplicate
 super.onCreate(savedInstanceState) in MainActivity.onCreate, so every
 launch threw "SavedStateRegistry was already restored". Second: the
-same feature's ADB surfaces were declared in the manifest as
-.telemetry.AdbImportProvider/.telemetry.AdbImportActivity while both
-classes live in the root package, so provider instantiation crashed
+same feature's ADB surfaces were declared in the manifest under the
+.telemetry package (.telemetry.AdbImportProvider and
+.telemetry.AdbImportActivity) while both classes live in the root
+package, so provider instantiation crashed
 the process before any activity ran (ClassNotFoundException). Either
 bug alone kills every launch; the manifest one masked the onCreate
 one. The components now carry their real class paths, super.onCreate
