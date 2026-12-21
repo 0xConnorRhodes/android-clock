@@ -28,17 +28,17 @@ only the adb shell (or root) can drive it, and with the one-time
 grant armed it applies through the same encrypted store, probes the
 filled sections exactly like the in-app import, and reports
 `result=applied|rejected` plus per-section test outcomes back over
-the shell command (and to logcat tag AdbSettingsImport) — no
-screen, no tap. The activity (`am start … --es content '<json>'`)
+the shell command (and to logcat tag AdbSettingsImport), with no
+screen and no tap. The activity (`am start … --es content '<json>'`)
 is the screen twin: an activity cannot verify who started it, so it
-never applies silently — field-names-only summary, the one approval
-tap (plus "Allow future ADB imports without asking" arming the
-grant), raw results on screen.
+never applies silently. It shows a field-names-only summary, takes
+the one approval tap (plus "Allow future ADB imports without asking"
+arming the grant), and shows raw results on screen.
 
 Security: without the grant the provider refuses (reason=needs_grant)
 and the activity asks; a wrong-app bundle is refused by name, a
 malformed one refused with its raw error shown on screen only (it can
-quote the file — the logcat line carries the reason, never blob
+quote the file; the logcat line carries the reason, never blob
 contents), values never reach screen or log. The grant lives in its
 own prefs file (an import can never grant itself) with Allow/Revoke
 in the import section. Unit tests cover the four security legs (valid
