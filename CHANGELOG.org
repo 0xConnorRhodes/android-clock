@@ -1,3 +1,7 @@
+* Manifest component fix
+
+The settings import components are now named correctly in the manifest, so the app launches. A unit test fails if the manifest names a component class that does not exist.
+
 * Settings import over ADB: the bundle applies from adb shell, gated like the in-app import (v50)
 
 The settings bundle the in-app import takes now also arrives over
@@ -117,9 +121,9 @@ checked), a timer and an alarm each ring with exactly ONE started
 USAGE_ALARM player on the builtin speaker and ZERO ClockRinger log lines,
 and Stop ends both cleanly. Full unit suite green. The agent will verify the
 connected-headset case (media playing on the Jabra, ring fires: media
-pauses, ring from the speaker only) on the Pixel 8a.
+pauses, ring from the speaker only) on the the test phone.
 
-* clock: BT confirm-grace clock starts at playback; real-device verdict - dual output is a platform limitation on the Pixel 8a - v44
+* clock: BT confirm-grace clock starts at playback; real-device verdict - dual output is a platform limitation on the the test phone - v44
 
 v43 (built by the cold-start sweep) carried the narrow fix for the v42
 real-device failure: the 5 s confirm window is now clocked from when the
@@ -130,7 +134,7 @@ resets just before the routing listener is registered, so no event can see
 a stale clock; window length, drop reasons and guard behavior are
 unchanged.
 
-Real-device proof on the Pixel 8a + Jabra Evolve2 75 (v44, quiet test
+Real-device proof on the the test phone + Jabra Evolve2 75 (v44, quiet test
 levels per Connor, slider 40% → gain 0.4): decode 5.7 s, pin accepted
 (boolean + readback show the Jabra), then a TRUE full window of actual
 playback - routing event at 44 ms reporting the builtin speaker, no
@@ -202,9 +206,9 @@ media-store URI behind the alarm setting - all three decode (365 KB /
 165 KB / 365 KB PCM in <100 ms each). Guard, AudioTrack playback, slider,
 speaker side, and tests unchanged; full scenario ALL PASS.
 
-* clock: Bluetooth copy moved to AudioTrack - MediaPlayer pin accepted but never honoured on the Pixel 8a - v41
+* clock: Bluetooth copy moved to AudioTrack - MediaPlayer pin accepted but never honoured on the the test phone - v41
 
-The v40 muted-probe retest was decisive: on the Pixel 8a + Jabra
+The v40 muted-probe retest was decisive: on the the test phone + Jabra
 Evolve2 75 (Android 16) the second USAGE_ALARM MediaPlayer's
 setPreferredDevice returned true and the preferred-device readback showed
 the Jabra, yet every routing event and every poll across the full 6 s
@@ -228,7 +232,7 @@ unchanged; AVD no-Bluetooth regression green.
 
 * clock: BT headset copy waits muted for the A2DP route to engage - v40
 
-Real-device retest of v39 on the Pixel 8a + Jabra Evolve2 75: the routing
+Real-device retest of v39 on the the test phone + Jabra Evolve2 75: the routing
 guard dropped the Bluetooth copy 0.3 s / 1.0 s after start because
 getRoutedDevice still reported the builtin speaker while the A2DP output
 was still opening - the pin itself was accepted (boolean true, no
@@ -288,7 +292,7 @@ USAGE_ALARM player on the builtin speaker and ClockRinger's speaker-only
 fallback logged when no Bluetooth is connected). BluetoothRoutingTest
 covers headset-type selection (SCO rejected) and percent-to-gain mapping.
 The dual-output leg itself needs a real headset - verified separately on
-the Pixel 8a over ADB from the ClockRinger logs.
+the the test phone over ADB from the ClockRinger logs.
 
 * clock: notification tap works with stopwatches running too (autogroup summary routed) - v38
 
@@ -734,7 +738,7 @@ e2e builds never sync).
 
 * clock: alarm number pad capped at phone width for unfolded foldables; v20
 
-On the Pixel 9 Pro Fold unfolded (nearly-square 930dp-wide inner screen),
+On the the foldable phone unfolded (nearly-square 930dp-wide inner screen),
 the alarm picker's number pad sized each key with =weight(1f)= +
 =aspectRatio(1f)=, so keys grew to ~300dp circles and four rows overflowed
 the viewport - the pad couldn't be seen at once. =AlarmTimePicker= now

@@ -145,7 +145,7 @@ fun AlarmTimePicker(
 
         // Cap the keypad at phone width and center it so the square
         // aspectRatio(1f) keys can't blow past the viewport on wide,
-        // nearly-square foldable screens (Pixel 9 Pro Fold unfolded).
+        // nearly-square foldable screens (the foldable phone unfolded).
         AlarmNumberKeypad(
             modifier = Modifier.widthIn(max = 360.dp),
             onOperation = { operation ->

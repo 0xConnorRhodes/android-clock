@@ -15,7 +15,7 @@
 #      player, its routing guard and its logging existed only for the
 #      removed feature, so any line would mean dual-output code survived.
 # The connected-headset case (media on a headset pauses; ring stays on the
-# speaker) needs real Bluetooth hardware and is verified on the Pixel 8a.
+# speaker) needs real Bluetooth hardware and is verified on the the test phone.
 . "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 note() { echo "scenario: $*" >&2; }

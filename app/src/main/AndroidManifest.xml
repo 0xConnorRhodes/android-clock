@@ -191,13 +191,13 @@
              approval screen and never applies without the tap. See
              data/AdbImport.kt for the security model. -->
         <provider
-            android:name=".telemetry.AdbImportProvider"
+            android:name=".AdbImportProvider"
             android:authorities="${applicationId}.adbimport"
             android:exported="true"
             android:grantUriPermissions="false" />
 
         <activity
-            android:name=".telemetry.AdbImportActivity"
+            android:name=".AdbImportActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
