@@ -40,19 +40,18 @@ Keystore-encrypted); nothing is baked into the build, and sync stays
 off until both are set. **Timers are app-local since v30
 (2026-11-15)**: created, counted down and rung entirely in the app - no
 timer docs on the sync plane, no server timer reads, no ntfy timer-done.
-Remote commands (agents) are launcher broadcasts to
-`remote/RemoteCommandReceiver` (an exported BroadcastReceiver; through
-v32 the front door was a translucent activity) - wire contract:
-the clock sync protocol doc in the API repo; design: the
-local-timers and no-UI-delivery design notes.
+External commands arrive as the standard Android AlarmClock intents
+in `external/ExternalCommands` (the phone assistant route): SET_TIMER
+and SET_ALARM with EXTRA_SKIP_UI are applied silently, the DISMISS
+intents act as commands, and the SHOW intents open the app. The old
+launcher broadcast protocol was removed in December 2026; the
+muse-gadget-compatibility branch keeps its last state.
 
 - Offline-first: the UI only touches Room. Running timers, the stopwatch and
   timer presets live in Room; `TimerService` and `StopwatchService` project
   the tables, so a remote change behaves exactly like a local tap.
 - Sync: `sync/` package (LWW by `updatedAt` + tombstones, one `/clock/sync`
-  round trip via WorkManager; `SyncWorker.request` is wrapped in runCatching
-  at the remote-command entry - WorkManager is uninitialized in some phone
-  processes). The old UnifiedPush wake (ClockPushService) went with the
+  round trip via WorkManager). The old UnifiedPush wake (ClockPushService) went with the
   API's trigger routes: server-side changes land on the next sync (app
   open, local change, ~15 min periodic).
 - Recurrence is mirrored in Python on the server (`modules/clock_recurrence.py`)

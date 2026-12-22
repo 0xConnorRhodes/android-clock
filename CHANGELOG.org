@@ -1,3 +1,17 @@
+* Muse Gadget support removed; the app works directly with the Muse app
+
+Muse Gadget support is removed. The broadcast receiver and command
+protocol that the Muse Gadget app used are gone, along with their
+tests and scripts. A branch named muse-gadget-compatibility keeps the
+last state with that support.
+
+The app now works directly with the Muse app as the phone assistant
+through the standard Android alarm and timer intents. A timer or alarm
+sent with the skip-UI flag is created and started at once, with no
+confirmation dialog and no app opening. The dismiss timer and dismiss
+alarm intents are handled as commands the same way, and the show
+alarms and show timers intents still open the app on the right tab.
+
 * Launch crashes: onCreate called super twice, and the manifest named two import components that don't exist (v51)
 
 Two independent launch crashes shipped back to back, and v49/v50 never

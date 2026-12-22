@@ -247,9 +247,9 @@ object AlarmHelper {
      * one-shot created after today's ring time armed on a run whose only
      * occurrence was in the past, so hasRecurrenceEnded saw it as finished
      * and createAlarm self-disabled it before it ever rang (remote one-shot
-     * alarm_create landed disabled whenever now > alarm time; found via
-     * RemoteCommandsTest, 2026-11-15 - the old test only passed when the
-     * suite ran before the alarm time). In the spent case anchor on the
+     * alarm creation landed disabled whenever now > alarm time; found
+     * 2026-11-15 - the old test only passed when the suite ran before
+     * the alarm time). In the spent case anchor on the
      * pending occurrence's own day so its ring is the armed run's first
      * occurrence. Repeat alarms without end limits never take this branch.
      */

@@ -63,6 +63,8 @@
                 <action android:name="android.intent.action.SET_TIMER" />
                 <action android:name="android.intent.action.SHOW_ALARMS" />
                 <action android:name="android.intent.action.SHOW_TIMERS" />
+                <action android:name="android.intent.action.DISMISS_ALARM" />
+                <action android:name="android.intent.action.DISMISS_TIMER" />
 
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
@@ -103,24 +105,6 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- Remote command front door (fork divergence; receiver since v33 -
-             through v32 it was a translucent ACTIVITY, which surfaced the
-             app on every command). The launcher app broadcasts here with
-             the gadget `intent` command; the command is applied entirely
-             in the background and synced. Same action + `cmd` extra as the
-             activity had.
-
-             Guarded by the shared signature-level permission (declared by
-             the sender): only apps signed with the shared build
-             certificate can deliver a command. -->
-        <receiver
-                android:name=".remote.RemoteCommandReceiver"
-                android:exported="true"
-                android:permission="com.connor.forge.permission.REMOTE_COMMAND">
-            <intent-filter>
-                <action android:name="com.bnyro.clock.remote.COMMAND" />
-            </intent-filter>
-        </receiver>
 
         <!-- FGS-start hop when a background start is refused (see ServiceKicker). -->
         <receiver

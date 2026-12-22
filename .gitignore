@@ -44,3 +44,6 @@ signing/
 *.avi
 *.flac
 *.ogg
+
+# Kotlin daemon session state
+.kotlin/

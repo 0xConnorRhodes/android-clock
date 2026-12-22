@@ -20,7 +20,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bnyro.clock.App
+import kotlinx.coroutines.launch
 import com.bnyro.clock.domain.model.Alarm
+import com.bnyro.clock.external.ExternalCommands
 import com.bnyro.clock.navigation.HomeRoutes
 import com.bnyro.clock.navigation.MainNavContainer
 import com.bnyro.clock.navigation.NavRoutes
@@ -92,6 +95,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Assistant commands that must not show UI: a SET_TIMER / SET_ALARM
+        // with EXTRA_SKIP_UI is applied in the background and the activity
+        // finishes before any content is set; the DISMISS intents are
+        // commands too, not show requests, so they are applied the same way.
+        if (ExternalCommands.isSilentSet(intent) || ExternalCommands.isDismiss(intent)) {
+            handleExternalCommand(intent)
+            finish()
+            return
+        }
         // A settings bundle opened from the synced settings folder (a
         // VIEW intent for a JSON file): park it for the settings screen's
         // import entry, which offers the one approval tap. One super call
@@ -183,6 +195,38 @@ class MainActivity : ComponentActivity() {
         unbindService(timerServiceConnection)
     }
 
+
+    private fun handleExternalCommand(command: Intent) {
+        val container = (application as App).container
+        val scope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
+        )
+        scope.launch {
+            runCatching {
+                when {
+                    ExternalCommands.isDismiss(command) &&
+                        command.action == AlarmClock.ACTION_DISMISS_TIMER ->
+                        ExternalCommands.dismissTimers(this@MainActivity, container)
+                    ExternalCommands.isDismiss(command) ->
+                        ExternalCommands.dismissAlarm(this@MainActivity, container)
+                    command.action == AlarmClock.ACTION_SET_TIMER ->
+                        ExternalCommands.timerSeconds(command)?.let {
+                            ExternalCommands.createTimer(
+                                this@MainActivity, container, it,
+                                ExternalCommands.timerLabel(command)
+                            )
+                        }
+                    command.action == AlarmClock.ACTION_SET_ALARM ->
+                        ExternalCommands.createAlarm(
+                            this@MainActivity, container,
+                            ExternalCommands.alarmFrom(command)
+                        )
+                }
+            }.onFailure {
+                android.util.Log.w("ExternalCommand", "failed: ${it.message}")
+            }
+        }
+    }
 
     private fun getInitialAlarm(): Alarm? {
         if (intent?.action != AlarmClock.ACTION_SET_ALARM) return null
