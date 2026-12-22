@@ -1,4 +1,4 @@
-* Muse Gadget support removed; the app works directly with the Muse app
+* Muse Gadget support removed; the app works directly with the Muse app (v52)
 
 Muse Gadget support is removed. The broadcast receiver and command
 protocol that the Muse Gadget app used are gone, along with their
