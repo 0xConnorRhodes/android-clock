@@ -164,7 +164,7 @@ a stale clock; window length, drop reasons and guard behavior are
 unchanged.
 
 Real-device proof on the the test phone + Jabra Evolve2 75 (v44, quiet test
-levels per Connor, slider 40% → gain 0.4): decode 5.7 s, pin accepted
+levels, slider 40% → gain 0.4): decode 5.7 s, pin accepted
 (boolean + readback show the Jabra), then a TRUE full window of actual
 playback - routing event at 44 ms reporting the builtin speaker, no
 further events, grace expired at 6077 ms measured from playback start.
@@ -285,8 +285,8 @@ Deliberate reversal of the 2026-10 fork rule "clock audio only ever leaves
 the phone speaker": alarms and timers now play out of the built-in speaker
 at full system alarm volume (unchanged), and when a Bluetooth A2DP / LE
 audio device is connected a SECOND player plays the same sound into that
-headset at a separate, quiet gain so Connor can hear the ring across the
-room without the headset blasting his ears. One new "Bluetooth volume"
+headset at a separate, quiet gain so the ring is audible across the
+room without the headset playing at full volume. One new "Bluetooth volume"
 slider (Settings → Alarm, default 20%) controls the headset copy only;
 there is NO speaker volume setting. Wired/USB headsets stay out of scope,
 and TYPE_BLUETOOTH_SCO (telephony profile) is excluded everywhere.
@@ -361,8 +361,8 @@ summary post/suppress/cancel rules and the timer-over-stopwatch priority.
 
 * clock: notification tap opens the specific timer or stopwatch - v37
 
-Connor: tapping a stopwatch/timer notification opened the app on the wrong
-tab, and he then had to find the active stopwatch by hand. Timer
+Tapping a stopwatch/timer notification opened the app on the wrong
+tab, and the active stopwatch then had to be found by hand. Timer
 notifications shared one content intent with no destination at all (tap →
 preferences default tab), the stopwatch notification went to the stopwatch
 tab only, and a tap while the app was open was delivered to nobody - no
@@ -476,7 +476,7 @@ version bump, no APK (v34 code is correct as shipped).
 (v33 shipped the same code and was superseded by the version gate within
 minutes; v34 is canonical.)
 
-Connor's rule: a clock command must not open the Clock app. The v32-and-
+A clock command must not open the Clock app. The v32-and-
 earlier entry point was a translucent ACTIVITY, and startActivity always
 surfaces the app (a brief Clock foreground on every command). v33 swaps
 the entry point to an exported broadcast receiver
@@ -520,8 +520,8 @@ release package, but Clock (the ClockYou fork) carries the suffix.
 
 v29 and v30 had the same defect (same build path, same suffix - see
 git history: android-release has built assembleDebug since the repo
-import and the suffix predates it), so Connor's real com.bnyro.clock
-gained nothing from any sync-folder release; only the debug twin
+import and the suffix predates it), so the real com.bnyro.clock
+package gained nothing from any sync-folder release; only the debug twin
 carried the port changes. The 2026-11-14 "v28 before v29 landed"
 reading of the delivery failure was incomplete - the real app never had
 the component at any point; the phone-telemetry "update" that evening
@@ -552,7 +552,7 @@ com.bnyro.clock.remote.COMMAND action and present in the dex; delivery
 e2e (release build installed as com.bnyro.clock, the exact the agent
 component string) green on the phone AVD and the fold AVD - direct
 delivery screen off and on, local 8s ring, fallback tap, fold postures.
-Connor should uninstall the leftover debug twin himself.
+The leftover debug twin on the phone still needs a manual uninstall.
 
 * clock: timers fully app-local; one-shot alarms arm on the pending occurrence; v31
 
@@ -709,7 +709,7 @@ phone match).
 
 * clock: large platform chronometer on the shade card; v23
 
-v22 requested Live Update promotion so the system would draw a large
+v22 set the Live Update promotion flag so the system would draw a large
 elapsed/remaining time, but third-party Clock on crDroid 16 (and the
 google_apis AVD) never gets =FLAG_PROMOTED_ONGOING=, so the time stayed in
 the tiny =Stopwatch · 00:17= when-slot. The shade card now uses a custom
@@ -721,7 +721,7 @@ the flag.
 * clock: platform live updates for timers/stopwatches; reorder stopwatches; v22
 
 Stopwatch and timer ongoing notifications now match the platform clock on Android 16:
-an ongoing chronometer requested as a Live Update (=setRequestPromotedOngoing=)
+an ongoing chronometer published as a Live Update (=setRequestPromotedOngoing=)
 so the system draws the elapsed/remaining time large on the promoted shade card
 and as a status-bar chip. New notification channels (=stopwatch_live= /
 =timer_live=, IMPORTANCE_DEFAULT, silent) replace the old LOW/Silent ones
@@ -772,7 +772,7 @@ the alarm picker's number pad sized each key with =weight(1f)= +
 =aspectRatio(1f)=, so keys grew to ~300dp circles and four rows overflowed
 the viewport - the pad couldn't be seen at once. =AlarmTimePicker= now
 clamps the pad to =widthIn(max = 360.dp)= and centers it, keeping the
-phone-width layout Connor picked from the three mockups. Phones are
+phone-width layout of the chosen mockup. Phones are
 unchanged (=widthIn= only clamps, never stretches). Shipped as =clock
 v20.apk=.
 
